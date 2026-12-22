@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CardWise – Privacy Policy</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f6f8fc;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #475569;
+      --accent: #1d4ed8;
+      --border: #e2e8f0;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b1120;
+        --card: #111827;
+        --text: #f1f5f9;
+        --muted: #94a3b8;
+        --accent: #60a5fa;
+        --border: #1e293b;
+      }
+    }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+    }
+    main {
+      max-width: 780px;
+      margin: 32px auto;
+      padding: 32px 28px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+    }
+    h1 { margin-top: 0; font-size: 1.9rem; }
+    h2 { margin-top: 28px; font-size: 1.2rem; color: var(--accent); }
+    p, li { color: var(--muted); }
+    a { color: var(--accent); }
+    .meta { font-size: 0.9rem; color: var(--muted); margin-bottom: 24px; }
+    footer { margin-top: 32px; padding-top: 16px; border-top: 1px solid var(--border); font-size: 0.9rem; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>CardWise Privacy Policy</h1>
+    <p class="meta">Effective Date: December 22, 2026 &bull; App Package: <code>com.aistudio.cardwise.vkpqrm</code></p>
+
+    <p>
+      CardWise is a personal credit card, bills, rewards, and expense tracking application. This Privacy Policy explains
+      how CardWise collects, uses, stores, protects, and deletes information when you use the Android app.
+    </p>
+
+    <h2>1. Information We Collect</h2>
+    <ul>
+      <li><strong>Account Information:</strong> When you sign in with Google, we receive your name, email address, and Google/Firebase account identifier (UID) solely for authentication and cloud data sync. You may also explore CardWise in Demo Mode without signing in.</li>
+      <li><strong>Financial Tracking Data You Enter:</strong> Card names, issuer names, masked last four digits, credit limits, balances, due dates, payment logs, rewards balances, offers, subscriptions, trips, budgets, and transactions you enter or import via statement CSV/PDF files. <strong>CardWise does not collect or store full credit card numbers, CVV codes, or bank login passwords.</strong></li>
+      <li><strong>Optional Household Sharing:</strong> If you invite household members, we store the member name, email address, role, and shared card references you provide.</li>
+      <li><strong>Optional AI Assistant Prompts:</strong> If you use the in-app AI Assistant or receipt/insight analysis features, your prompt and relevant portfolio context are processed through Google Firebase AI Logic (Gemini) to generate your requested response.</li>
+      <li><strong>App Security Identifiers:</strong> Firebase App Check tokens are used to protect backend APIs from abuse.</li>
+    </ul>
+
+    <h2>2. Permissions &amp; On-Device Features</h2>
+    <ul>
+      <li><strong>Internet:</strong> Required for Google Sign-In, cloud sync, AI features, and live foreign exchange rate lookups.</li>
+      <li><strong>Notifications (<code>POST_NOTIFICATIONS</code>):</strong> Optional permission used to schedule local payment due-date reminders on your device.</li>
+      <li><strong>Boot Completed (<code>RECEIVE_BOOT_COMPLETED</code>):</strong> Used to restore your scheduled local payment reminders after a device restart.</li>
+      <li><strong>Biometric Authentication (<code>USE_BIOMETRIC</code>):</strong> Used strictly on-device via Android's system prompt to lock and unlock the app. Biometric data is never transmitted to or stored by CardWise.</li>
+      <li><strong>No Broad Storage, Camera, Location, Contacts, or Microphone Permissions:</strong> File imports use the system document picker.</li>
+    </ul>
+
+    <h2>3. How We Use &amp; Share Data</h2>
+    <p>
+      We use your data exclusively to provide CardWise's personal finance tracking, reminders, FX conversion, rewards calculations, and optional AI insights.
+      <strong>We do not sell your personal or financial data, and we do not display third-party ads or share data with advertisers.</strong>
+    </p>
+    <p>Service providers used solely to operate the app include:</p>
+    <ul>
+      <li><strong>Google Firebase (Authentication, Cloud Firestore, App Check, AI Logic):</strong> Account sign-in, encrypted cloud storage, abuse protection, and optional AI responses.</li>
+      <li><strong>Exchange Rate Services (<code>api.frankfurter.dev</code> and <code>open.er-api.com</code>):</strong> Public currency conversion rate requests (no personal or card data is sent).</li>
+    </ul>
+
+    <h2>4. Data Security &amp; Encryption</h2>
+    <p>
+      All data transmitted between CardWise and Google Firebase / FX services is encrypted in transit over HTTPS/TLS. Access to Cloud Firestore data is restricted per authenticated user account via Firebase Security Rules.
+    </p>
+
+    <h2>5. Data Retention &amp; Account Deletion</h2>
+    <p>
+      Your cloud data is retained only while you keep your CardWise account active. You can permanently delete all of your cloud-stored CardWise data directly inside the app at:
+    </p>
+    <p><strong>Settings &rarr; Data &amp; Backup &rarr; Delete All Cloud Data</strong></p>
+    <p>
+      For full instructions or to submit a deletion request via email, please visit our
+      <a href="delete-account.html">Account &amp; Data Deletion page</a>.
+    </p>
+
+    <h2>6. Children's Privacy</h2>
+    <p>
+      CardWise is intended for adults aged 18 and older and does not knowingly collect personal information from children under 13.
+    </p>
+
+    <h2>7. Changes to This Policy</h2>
+    <p>
+      We may update this Privacy Policy periodically as CardWise evolves. Updates will be posted on this page with an updated effective date.
+    </p>
+
+    <h2>8. Contact Us</h2>
+    <p>
+      If you have questions or privacy requests, please contact: <a href="mailto:malar.gvs@gmail.com">malar.gvs@gmail.com</a>
+    </p>
+
+    <footer>
+      &copy; 2026 CardWise. All rights reserved.
+    </footer>
+  </main>
+</body>
+</html>

@@ -1,0 +1,6 @@
+{
+  "name": "CardWise",
+  "description": "AI-powered personal credit card, bills, rewards, and Smart Wallet manager.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

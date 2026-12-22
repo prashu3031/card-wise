@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">CardWise</string>
+    <string name="notification_channel_payments_name">Payment Due Reminders</string>
+    <string name="notification_channel_payments_desc">Scheduled alerts before your credit card statement due dates</string>
+</resources>

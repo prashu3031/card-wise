@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<resources>
+    <string name="firestore_database_id" translatable="false">ai-studio-android-cardwise-af4505db-4f35-48f2-9f0f-378c3da65707</string>
+    <string name="recaptcha_site_key" translatable="false">6Lf23kcuAAAAABcj0codYBGtJjhEmaXmJ139kwm6</string>
+</resources>

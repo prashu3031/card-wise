@@ -1,0 +1,716 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidCurrency(c) {
+      return c is string && c.matches('^[A-Z]{3}$');
+    }
+
+    function isValidCountryCode(c) {
+      return c is string && (c == '' || c == 'GLOBAL' || c.matches('^[A-Z]{2}$'));
+    }
+
+    // --- Entity Validation Helpers ---
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+             (!('email' in data) || data.email == null || (data.email is string && data.email.size() <= 150)) &&
+             isValidCurrency(data.preferredCurrency) &&
+             data.usdToInrRate is number && data.usdToInrRate > 0 && data.usdToInrRate <= 1000 &&
+             data.exchangeRateDate is string && data.exchangeRateDate.size() <= 20 &&
+             data.utilizationAlertThreshold is int && data.utilizationAlertThreshold >= 1 && data.utilizationAlertThreshold <= 100 &&
+             data.themeMode in ['PREMIUM_LIGHT', 'PREMIUM_DARK', 'MINTDAY', 'LIQUID_GLASS', 'SUNSET_CORAL', 'OCEAN_SKY', 'MIDNIGHT', 'SYSTEM', 'LIGHT', 'DARK'] &&
+             data.reminderDaysCsv is string && data.reminderDaysCsv.size() <= 40 &&
+             (!('homeCountryCode' in data) || isValidCountryCode(data.homeCountryCode)) &&
+             (!('dashboardCurrency' in data) || isValidCurrency(data.dashboardCurrency)) &&
+             (!('preferredLanguage' in data) || (data.preferredLanguage is string && data.preferredLanguage.size() <= 16)) &&
+             (!('timeZoneId' in data) || (data.timeZoneId is string && data.timeZoneId.size() <= 64)) &&
+             (!('dateFormatPreference' in data) || data.dateFormatPreference in ['AUTO', 'ISO', 'US', 'INTL', 'EU', 'UK', 'IN', 'DOT', 'LONG']) &&
+             (!('numberFormatLocale' in data) || (data.numberFormatLocale is string && data.numberFormatLocale.size() <= 20)) &&
+             (!('autoDetectCurrency' in data) || data.autoDetectCurrency is bool) &&
+             (!('preferredFxMode' in data) || data.preferredFxMode in ['LIVE', 'HISTORICAL_TX_DATE', 'MANUAL']) &&
+             (!('biometricLockEnabled' in data) || data.biometricLockEnabled is bool);
+    }
+
+    function isValidCreditCardCore(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.bankName is string && data.bankName.size() >= 1 && data.bankName.size() <= 80 &&
+             data.cardName is string && data.cardName.size() >= 1 && data.cardName.size() <= 100 &&
+             data.network in ['VISA', 'MASTERCARD', 'AMEX', 'DISCOVER', 'RUPAY', 'JCB', 'UNIONPAY', 'DINERS'] &&
+             data.lastFourDigits is string && data.lastFourDigits.matches('^[0-9]{4}$') &&
+             data.cardholderName is string && data.cardholderName.size() >= 1 && data.cardholderName.size() <= 100 &&
+             isValidCurrency(data.currency) &&
+             data.creditLimit is number && data.creditLimit >= 0 && data.creditLimit <= 100000000 &&
+             data.currentBalance is number && data.currentBalance >= 0 && data.currentBalance <= 100000000 &&
+             data.statementBalance is number && data.statementBalance >= 0 && data.statementBalance <= 100000000 &&
+             data.minimumPaymentDue is number && data.minimumPaymentDue >= 0 && data.minimumPaymentDue <= 100000000;
+    }
+
+    function isValidCreditCardRewards(data) {
+      return data.statementClosingDay is int && data.statementClosingDay >= 1 && data.statementClosingDay <= 31 &&
+             data.paymentDueDay is int && data.paymentDueDay >= 1 && data.paymentDueDay <= 31 &&
+             data.paymentDueDate is string && data.paymentDueDate.size() <= 20 &&
+             data.paymentStatus in ['PAID', 'PENDING', 'DUE_SOON', 'OVERDUE', 'PARTIALLY_PAID'] &&
+             data.lastPaymentAmount is number && data.lastPaymentAmount >= 0 && data.lastPaymentAmount <= 100000000 &&
+             data.lastPaymentDate is string && data.lastPaymentDate.size() <= 20 &&
+             data.annualFee is number && data.annualFee >= 0 && data.annualFee <= 1000000 &&
+             data.openingDate is string && data.openingDate.size() <= 20 &&
+             data.renewalDate is string && data.renewalDate.size() <= 20 &&
+             data.activeTracking is bool &&
+             data.rewardProgram is string && data.rewardProgram.size() <= 100 &&
+             data.pointsBalance is int && data.pointsBalance >= 0 && data.pointsBalance <= 100000000;
+    }
+
+    function isValidCreditCardRates(data) {
+      return data.pointsEarnedMonth is int && data.pointsEarnedMonth >= 0 && data.pointsEarnedMonth <= 100000000 &&
+             data.pointsEarnedYear is int && data.pointsEarnedYear >= 0 && data.pointsEarnedYear <= 100000000 &&
+             data.pointsRedeemed is int && data.pointsRedeemed >= 0 && data.pointsRedeemed <= 100000000 &&
+             data.cashbackEarned is number && data.cashbackEarned >= 0 && data.cashbackEarned <= 10000000 &&
+             data.pointValueCents is number && data.pointValueCents >= 0 && data.pointValueCents <= 25 &&
+             data.pointsExpiringSoon is int && data.pointsExpiringSoon >= 0 && data.pointsExpiringSoon <= 100000000 &&
+             data.pointsExpirationDate is string && data.pointsExpirationDate.size() <= 20 &&
+             data.baseRewardRate is number && data.baseRewardRate >= 0 && data.baseRewardRate <= 25 &&
+             data.diningRate is number && data.diningRate >= 0 && data.diningRate <= 25 &&
+             data.groceryRate is number && data.groceryRate >= 0 && data.groceryRate <= 25 &&
+             data.travelRate is number && data.travelRate >= 0 && data.travelRate <= 25 &&
+             data.gasRate is number && data.gasRate >= 0 && data.gasRate <= 25 &&
+             data.shoppingRate is number && data.shoppingRate >= 0 && data.shoppingRate <= 25;
+    }
+
+    function isValidCreditCardGlobal(data) {
+      return data.cardColorHex is string && data.cardColorHex.size() >= 7 && data.cardColorHex.size() <= 9 &&
+             (!('cardImageUrl' in data) || (data.cardImageUrl is string && data.cardImageUrl.size() <= 500)) &&
+             data.dataSource in ['MANUAL', 'IMPORTED', 'DEMO'] &&
+             (!('countryCode' in data) || isValidCountryCode(data.countryCode)) &&
+             (!('issuerId' in data) || (data.issuerId is string && data.issuerId.size() <= 80)) &&
+             (!('foreignTransactionFeePercent' in data) || (data.foreignTransactionFeePercent is number && data.foreignTransactionFeePercent >= 0 && data.foreignTransactionFeePercent <= 15)) &&
+             (!('noForeignTransactionFee' in data) || data.noForeignTransactionFee is bool) &&
+             (!('billingCycleDay' in data) || (data.billingCycleDay is int && data.billingCycleDay >= 1 && data.billingCycleDay <= 31)) &&
+             (!('artworkVariantId' in data) || (data.artworkVariantId is string && data.artworkVariantId.size() <= 80));
+    }
+
+    function isValidCreditCard(data) {
+      return isValidCreditCardCore(data) &&
+             isValidCreditCardRewards(data) &&
+             isValidCreditCardRates(data) &&
+             isValidCreditCardGlobal(data);
+    }
+
+    function isValidCardTransactionCore(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.cardId is string && data.cardId.size() >= 1 && data.cardId.size() <= 128 &&
+             data.cardName is string && data.cardName.size() >= 1 && data.cardName.size() <= 100 &&
+             (!('bankName' in data) || (data.bankName is string && data.bankName.size() <= 80)) &&
+             (!('lastFourDigits' in data) || (data.lastFourDigits is string && data.lastFourDigits.size() <= 10)) &&
+             data.merchant is string && data.merchant.size() >= 1 && data.merchant.size() <= 120 &&
+             (!('originalDescription' in data) || (data.originalDescription is string && data.originalDescription.size() <= 240)) &&
+             data.amount is number && data.amount >= 0 && data.amount <= 100000000 &&
+             isValidCurrency(data.currency) &&
+             data.category in [
+               'GROCERIES', 'RESTAURANTS_DINING', 'DINING', 'TRAVEL', 'HOTELS_ACCOMMODATION',
+               'AIRLINES', 'TRANSPORTATION', 'FUEL_GAS', 'GAS', 'SHOPPING', 'ELECTRONICS',
+               'CLOTHING_FASHION', 'ENTERTAINMENT', 'MOVIES_EVENTS', 'HEALTHCARE_MEDICAL',
+               'HEALTHCARE', 'PHARMACY', 'INSURANCE', 'UTILITIES', 'INTERNET_MOBILE',
+               'EDUCATION', 'HOME_FURNITURE', 'AUTOMOTIVE', 'PERSONAL_CARE', 'FITNESS_GYM',
+               'SUBSCRIPTIONS', 'GOVERNMENT_TAXES', 'PROFESSIONAL_SERVICES', 'OTHER'
+             ];
+    }
+
+    function isValidCardTransactionMeta(data) {
+      return (!('subcategory' in data) || (data.subcategory is string && data.subcategory.size() <= 80)) &&
+             data.transactionDate is string && data.transactionDate.size() >= 1 && data.transactionDate.size() <= 20 &&
+             (!('postingDate' in data) || (data.postingDate is string && data.postingDate.size() <= 20)) &&
+             data.transactionType in [
+               'PURCHASE', 'PAYMENT', 'REFUND', 'FEE',
+               'REVERSAL', 'CREDIT_CARD_PAYMENT', 'ANNUAL_FEE', 'INTEREST_CHARGE',
+               'LATE_PAYMENT_FEE', 'FOREIGN_TRANSACTION_FEE', 'CASH_ADVANCE',
+               'BALANCE_TRANSFER', 'ADJUSTMENT', 'CASHBACK_REWARD_CREDIT'
+             ] &&
+             (!('statementPeriod' in data) || (data.statementPeriod is string && data.statementPeriod.size() <= 50)) &&
+             (!('importId' in data) || (data.importId is string && data.importId.size() <= 128)) &&
+             data.rewardPointsEarned is int && data.rewardPointsEarned >= 0 && data.rewardPointsEarned <= 10000000 &&
+             data.cashbackEarned is number && data.cashbackEarned >= 0 && data.cashbackEarned <= 10000000 &&
+             data.alertStatus in ['NONE', 'FLAGGED', 'LEGITIMATE', 'DISMISSED'] &&
+             data.alertReason is string && data.alertReason.size() <= 250 &&
+             data.notes is string && data.notes.size() <= 500 &&
+             (!('tagsCsv' in data) || (data.tagsCsv is string && data.tagsCsv.size() <= 250)) &&
+             (!('businessExpense' in data) || data.businessExpense is bool) &&
+             (!('excludeFromAnalytics' in data) || data.excludeFromAnalytics is bool) &&
+             (!('reviewed' in data) || data.reviewed is bool) &&
+             (!('pendingStatus' in data) || data.pendingStatus in ['POSTED', 'PENDING']) &&
+             (!('splitJson' in data) || (data.splitJson is string && data.splitJson.size() <= 2000)) &&
+             (!('deletedAudit' in data) || data.deletedAudit is bool) &&
+             data.dataSource in ['MANUAL', 'IMPORTED', 'DEMO'];
+    }
+
+    function isValidCardTransactionFx(data) {
+      return (!('originalAmount' in data) || (data.originalAmount is number && data.originalAmount >= 0 && data.originalAmount <= 100000000)) &&
+             (!('originalCurrency' in data) || data.originalCurrency == '' || isValidCurrency(data.originalCurrency)) &&
+             (!('settlementAmount' in data) || (data.settlementAmount is number && data.settlementAmount >= 0 && data.settlementAmount <= 100000000)) &&
+             (!('settlementCurrency' in data) || data.settlementCurrency == '' || isValidCurrency(data.settlementCurrency)) &&
+             (!('merchantCountryCode' in data) || isValidCountryCode(data.merchantCountryCode)) &&
+             (!('cardCountryCode' in data) || isValidCountryCode(data.cardCountryCode)) &&
+             (!('fxRateApplied' in data) || (data.fxRateApplied is number && data.fxRateApplied >= 0 && data.fxRateApplied <= 100000)) &&
+             (!('fxRateTimestamp' in data) || (data.fxRateTimestamp is string && data.fxRateTimestamp.size() <= 40)) &&
+             (!('fxRateSource' in data) || (data.fxRateSource is string && data.fxRateSource.size() <= 80)) &&
+             (!('foreignTransactionFeeAmount' in data) || (data.foreignTransactionFeeAmount is number && data.foreignTransactionFeeAmount >= 0 && data.foreignTransactionFeeAmount <= 10000000)) &&
+             (!('issuerAppliedRate' in data) || (data.issuerAppliedRate is number && data.issuerAppliedRate >= 0 && data.issuerAppliedRate <= 100000)) &&
+             (!('referenceFxRate' in data) || (data.referenceFxRate is number && data.referenceFxRate >= 0 && data.referenceFxRate <= 100000)) &&
+             (!('rawStatementPayload' in data) || (data.rawStatementPayload is string && data.rawStatementPayload.size() <= 1000)) &&
+             (!('tripId' in data) || (data.tripId is string && data.tripId.size() <= 128));
+    }
+
+    function isValidCardTransaction(data) {
+      return isValidCardTransactionCore(data) &&
+             isValidCardTransactionMeta(data) &&
+             isValidCardTransactionFx(data);
+    }
+
+    function isValidStatementUpload(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 200 &&
+             data.fileFormat in ['PDF', 'CSV', 'EXCEL', 'OFX', 'TEXT'] &&
+             data.fileHash is string && data.fileHash.size() <= 128 &&
+             data.bankName is string && data.bankName.size() <= 80 &&
+             data.cardId is string && data.cardId.size() <= 128 &&
+             data.cardName is string && data.cardName.size() <= 100 &&
+             data.lastFourDigits is string && data.lastFourDigits.size() <= 10 &&
+             data.statementPeriod is string && data.statementPeriod.size() <= 60 &&
+             data.openingBalance is number && data.openingBalance >= -100000000 && data.openingBalance <= 100000000 &&
+             data.closingBalance is number && data.closingBalance >= -100000000 && data.closingBalance <= 100000000 &&
+             data.uploadDate is string && data.uploadDate.size() >= 1 && data.uploadDate.size() <= 20 &&
+             data.extractedCount is int && data.extractedCount >= 0 && data.extractedCount <= 50000 &&
+             data.importedCount is int && data.importedCount >= 0 && data.importedCount <= 50000 &&
+             data.duplicatesSkippedCount is int && data.duplicatesSkippedCount >= 0 && data.duplicatesSkippedCount <= 50000 &&
+             data.reviewRequiredCount is int && data.reviewRequiredCount >= 0 && data.reviewRequiredCount <= 50000 &&
+             data.status in ['IMPORTED', 'PARTIAL', 'DUPLICATE_FILE', 'FAILED'] &&
+             data.notes is string && data.notes.size() <= 500;
+    }
+
+    function isValidExpenseBudget(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 40 &&
+             data.period in ['MONTHLY', 'YEARLY'] &&
+             data.limitAmount is number && data.limitAmount > 0 && data.limitAmount <= 100000000 &&
+             isValidCurrency(data.currency) &&
+             data.alertAt50 is bool &&
+             data.alertAt75 is bool &&
+             data.alertAt90 is bool &&
+             data.alertAt100 is bool &&
+             data.rolloverEnabled is bool &&
+             data.active is bool;
+    }
+
+    function isValidMerchantRule(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.matchPattern is string && data.matchPattern.size() >= 1 && data.matchPattern.size() <= 120 &&
+             data.normalizedMerchant is string && data.normalizedMerchant.size() >= 1 && data.normalizedMerchant.size() <= 120 &&
+             data.defaultCategory is string && data.defaultCategory.size() >= 1 && data.defaultCategory.size() <= 40 &&
+             data.defaultSubcategory is string && data.defaultSubcategory.size() <= 80 &&
+             data.businessDefault is bool &&
+             data.active is bool;
+    }
+
+    function isValidPaymentRecord(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.cardId is string && data.cardId.size() >= 1 && data.cardId.size() <= 128 &&
+             data.cardName is string && data.cardName.size() >= 1 && data.cardName.size() <= 100 &&
+             data.bankName is string && data.bankName.size() >= 1 && data.bankName.size() <= 80 &&
+             data.amount is number && data.amount > 0 && data.amount <= 100000000 &&
+             isValidCurrency(data.currency) &&
+             data.paymentDate is string && data.paymentDate.size() >= 1 && data.paymentDate.size() <= 20 &&
+             data.paymentType in ['FULL', 'MINIMUM', 'PARTIAL', 'CUSTOM'] &&
+             data.confirmationRef is string && data.confirmationRef.size() <= 80;
+    }
+
+    function isValidCardOfferCore(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.cardId is string && data.cardId.size() <= 128 &&
+             data.cardName is string && data.cardName.size() >= 1 && data.cardName.size() <= 100 &&
+             data.bankName is string && data.bankName.size() >= 1 && data.bankName.size() <= 80 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+             data.merchant is string && data.merchant.size() >= 1 && data.merchant.size() <= 100 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 40 &&
+             data.discountPercent is number && data.discountPercent >= 0 && data.discountPercent <= 100 &&
+             data.cashbackAmount is number && data.cashbackAmount >= 0 && data.cashbackAmount <= 1000000 &&
+             data.bonusPoints is int && data.bonusPoints >= 0 && data.bonusPoints <= 10000000;
+    }
+
+    function isValidCardOfferGlobal(data) {
+      return data.minSpend is number && data.minSpend >= 0 && data.minSpend <= 10000000 &&
+             data.maxReward is number && data.maxReward >= 0 && data.maxReward <= 10000000 &&
+             isValidCurrency(data.currency) &&
+             data.startDate is string && data.startDate.size() <= 20 &&
+             data.expirationDate is string && data.expirationDate.size() >= 1 && data.expirationDate.size() <= 20 &&
+             data.terms is string && data.terms.size() <= 500 &&
+             data.activated is bool &&
+             data.favorite is bool &&
+             data.used is bool &&
+             data.sourceLabel in ['MANUAL', 'VERIFIED', 'DEMO'] &&
+             data.lastVerifiedDate is string && data.lastVerifiedDate.size() <= 20 &&
+             (!('countryCode' in data) || isValidCountryCode(data.countryCode)) &&
+             (!('networkRequirement' in data) || (data.networkRequirement is string && data.networkRequirement.size() <= 40)) &&
+             (!('officialUrl' in data) || (data.officialUrl is string && data.officialUrl.size() <= 500)) &&
+             (!('verifiedEligibilityKnown' in data) || data.verifiedEligibilityKnown is bool);
+    }
+
+    function isValidCardOffer(data) {
+      return isValidCardOfferCore(data) && isValidCardOfferGlobal(data);
+    }
+
+    function isValidWelcomeBonus(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.cardId is string && data.cardId.size() <= 128 &&
+             data.cardName is string && data.cardName.size() >= 1 && data.cardName.size() <= 100 &&
+             data.bankName is string && data.bankName.size() >= 1 && data.bankName.size() <= 80 &&
+             data.bonusAmount is int && data.bonusAmount > 0 && data.bonusAmount <= 10000000 &&
+             data.rewardType in ['POINTS', 'MILES', 'CASHBACK'] &&
+             data.estimatedValue is number && data.estimatedValue >= 0 && data.estimatedValue <= 10000000 &&
+             isValidCurrency(data.currency) &&
+             data.minimumSpend is number && data.minimumSpend > 0 && data.minimumSpend <= 100000000 &&
+             data.qualifyingSpend is number && data.qualifyingSpend >= 0 && data.qualifyingSpend <= 100000000 &&
+             data.openingDate is string && data.openingDate.size() <= 20 &&
+             data.deadlineDate is string && data.deadlineDate.size() >= 1 && data.deadlineDate.size() <= 20 &&
+             data.expectedFulfillmentDate is string && data.expectedFulfillmentDate.size() <= 20 &&
+             data.bonusReceived is bool;
+    }
+
+    function isValidCardBenefit(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.cardId is string && data.cardId.size() <= 128 &&
+             data.cardName is string && data.cardName.size() >= 1 && data.cardName.size() <= 100 &&
+             data.bankName is string && data.bankName.size() >= 1 && data.bankName.size() <= 80 &&
+             data.benefitName is string && data.benefitName.size() >= 1 && data.benefitName.size() <= 120 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 40 &&
+             data.totalValue is number && data.totalValue >= 0 && data.totalValue <= 10000000 &&
+             data.usedValue is number && data.usedValue >= 0 && data.usedValue <= 10000000 &&
+             isValidCurrency(data.currency) &&
+             data.expirationDate is string && data.expirationDate.size() <= 20 &&
+             data.cashEquivalent is bool;
+    }
+
+    function isValidSubscriptionItem(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.cardId is string && data.cardId.size() <= 128 &&
+             data.cardName is string && data.cardName.size() >= 1 && data.cardName.size() <= 100 &&
+             data.merchant is string && data.merchant.size() >= 1 && data.merchant.size() <= 100 &&
+             data.amount is number && data.amount > 0 && data.amount <= 10000000 &&
+             data.previousAmount is number && data.previousAmount >= 0 && data.previousAmount <= 10000000 &&
+             isValidCurrency(data.currency) &&
+             data.frequency in ['MONTHLY', 'YEARLY', 'QUARTERLY'] &&
+             data.nextBillingDate is string && data.nextBillingDate.size() >= 1 && data.nextBillingDate.size() <= 20 &&
+             data.active is bool;
+    }
+
+    function isValidFamilyMember(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.memberName is string && data.memberName.size() >= 1 && data.memberName.size() <= 100 &&
+             data.memberEmail is string && data.memberEmail.size() >= 3 && data.memberEmail.size() <= 150 &&
+             data.role in ['ADMIN', 'EDITOR', 'VIEWER'] &&
+             data.inviteStatus in ['INVITED', 'ACTIVE', 'REVOKED'] &&
+             data.sharedCardIdsCsv is string && data.sharedCardIdsCsv.size() <= 500;
+    }
+
+    function isValidReminderItem(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.cardId is string && data.cardId.size() <= 128 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+             data.message is string && data.message.size() >= 1 && data.message.size() <= 350 &&
+             data.reminderType in ['PAYMENT_DUE', 'REWARD_EXPIRING', 'ANNUAL_FEE', 'WELCOME_BONUS', 'OFFER_EXPIRING', 'UNUSUAL_SPEND'] &&
+             data.dueDate is string && data.dueDate.size() <= 20 &&
+             data.read is bool &&
+             data.snoozedUntil is string && data.snoozedUntil.size() <= 20 &&
+             data.resolved is bool;
+    }
+
+    function isValidTravelTrip(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+             isValidCountryCode(data.destinationCountryCode) &&
+             isValidCurrency(data.destinationCurrency) &&
+             isValidCurrency(data.budgetCurrency) &&
+             data.budgetAmount is number && data.budgetAmount >= 0 && data.budgetAmount <= 100000000 &&
+             data.startDate is string && data.startDate.size() <= 20 &&
+             data.endDate is string && data.endDate.size() <= 20 &&
+             data.packedCardIdsCsv is string && data.packedCardIdsCsv.size() <= 1000 &&
+             data.notes is string && data.notes.size() <= 500;
+    }
+
+    // --- Collection Rules ---
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'preferredCurrency', 'usdToInrRate', 'exchangeRateDate', 'utilizationAlertThreshold', 'themeMode', 'reminderDaysCsv', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'email', 'preferredCurrency', 'usdToInrRate', 'exchangeRateDate', 'utilizationAlertThreshold', 'themeMode', 'reminderDaysCsv', 'homeCountryCode', 'dashboardCurrency', 'preferredLanguage', 'timeZoneId', 'dateFormatPreference', 'numberFormatLocale', 'autoDetectCurrency', 'preferredFxMode', 'biometricLockEnabled', 'createdAt', 'updatedAt']) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'preferredCurrency', 'usdToInrRate', 'exchangeRateDate', 'utilizationAlertThreshold', 'themeMode', 'reminderDaysCsv', 'homeCountryCode', 'dashboardCurrency', 'preferredLanguage', 'timeZoneId', 'dateFormatPreference', 'numberFormatLocale', 'autoDetectCurrency', 'preferredFxMode', 'biometricLockEnabled', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // Credit Cards
+      match /creditCards/{cardId} {
+        allow list: if isOwner(userId);
+        allow get, delete: if isOwner(userId) && isValidId(cardId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(cardId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'bankName', 'cardName', 'network', 'lastFourDigits', 'cardholderName', 'currency', 'creditLimit', 'currentBalance', 'statementBalance', 'minimumPaymentDue', 'statementClosingDay', 'paymentDueDay', 'paymentDueDate', 'paymentStatus', 'lastPaymentAmount', 'lastPaymentDate', 'annualFee', 'openingDate', 'renewalDate', 'activeTracking', 'rewardProgram', 'pointsBalance', 'pointsEarnedMonth', 'pointsEarnedYear', 'pointsRedeemed', 'cashbackEarned', 'pointValueCents', 'pointsExpiringSoon', 'pointsExpirationDate', 'baseRewardRate', 'diningRate', 'groceryRate', 'travelRate', 'gasRate', 'shoppingRate', 'cardColorHex', 'dataSource', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'bankName', 'cardName', 'network', 'lastFourDigits', 'cardholderName', 'currency', 'creditLimit', 'currentBalance', 'statementBalance', 'minimumPaymentDue', 'statementClosingDay', 'paymentDueDay', 'paymentDueDate', 'paymentStatus', 'lastPaymentAmount', 'lastPaymentDate', 'annualFee', 'openingDate', 'renewalDate', 'activeTracking', 'rewardProgram', 'pointsBalance', 'pointsEarnedMonth', 'pointsEarnedYear', 'pointsRedeemed', 'cashbackEarned', 'pointValueCents', 'pointsExpiringSoon', 'pointsExpirationDate', 'baseRewardRate', 'diningRate', 'groceryRate', 'travelRate', 'gasRate', 'shoppingRate', 'cardColorHex', 'cardImageUrl', 'dataSource', 'countryCode', 'issuerId', 'foreignTransactionFeePercent', 'noForeignTransactionFee', 'billingCycleDay', 'artworkVariantId', 'createdAt', 'updatedAt']) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isValidCreditCard(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(cardId) &&
+                         isValidCreditCard(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['bankName', 'cardName', 'network', 'lastFourDigits', 'cardholderName', 'currency', 'creditLimit', 'currentBalance', 'statementBalance', 'minimumPaymentDue', 'statementClosingDay', 'paymentDueDay', 'paymentDueDate', 'paymentStatus', 'lastPaymentAmount', 'lastPaymentDate', 'annualFee', 'openingDate', 'renewalDate', 'activeTracking', 'rewardProgram', 'pointsBalance', 'pointsEarnedMonth', 'pointsEarnedYear', 'pointsRedeemed', 'cashbackEarned', 'pointValueCents', 'pointsExpiringSoon', 'pointsExpirationDate', 'baseRewardRate', 'diningRate', 'groceryRate', 'travelRate', 'gasRate', 'shoppingRate', 'cardColorHex', 'cardImageUrl', 'dataSource', 'countryCode', 'issuerId', 'foreignTransactionFeePercent', 'noForeignTransactionFee', 'billingCycleDay', 'artworkVariantId', 'updatedAt']);
+      }
+
+      // Transactions
+      match /transactions/{transactionId} {
+        allow list: if isOwner(userId);
+        allow get, delete: if isOwner(userId) && isValidId(transactionId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(transactionId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'cardId', 'cardName', 'merchant', 'amount', 'currency', 'category', 'transactionDate', 'transactionType', 'rewardPointsEarned', 'cashbackEarned', 'alertStatus', 'alertReason', 'notes', 'dataSource', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'cardId', 'cardName', 'bankName', 'lastFourDigits', 'merchant', 'originalDescription',
+                           'amount', 'currency', 'category', 'subcategory', 'transactionDate', 'postingDate',
+                           'transactionType', 'statementPeriod', 'importId', 'rewardPointsEarned', 'cashbackEarned',
+                           'alertStatus', 'alertReason', 'notes', 'tagsCsv', 'businessExpense',
+                           'excludeFromAnalytics', 'reviewed', 'pendingStatus', 'splitJson', 'deletedAudit',
+                           'dataSource', 'originalAmount', 'originalCurrency', 'settlementAmount', 'settlementCurrency',
+                           'merchantCountryCode', 'cardCountryCode', 'fxRateApplied', 'fxRateTimestamp', 'fxRateSource',
+                           'foreignTransactionFeeAmount', 'issuerAppliedRate', 'referenceFxRate', 'rawStatementPayload',
+                           'tripId', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isValidCardTransaction(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(transactionId) &&
+                         isValidCardTransaction(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'cardId', 'cardName', 'bankName', 'lastFourDigits',
+                           'merchant', 'originalDescription', 'amount', 'currency', 'category', 'subcategory',
+                           'transactionDate', 'postingDate', 'transactionType', 'statementPeriod',
+                           'rewardPointsEarned', 'cashbackEarned', 'alertStatus', 'alertReason',
+                           'notes', 'tagsCsv', 'businessExpense', 'excludeFromAnalytics',
+                           'reviewed', 'pendingStatus', 'splitJson', 'deletedAudit',
+                           'originalAmount', 'originalCurrency', 'settlementAmount', 'settlementCurrency',
+                           'merchantCountryCode', 'cardCountryCode', 'fxRateApplied', 'fxRateTimestamp', 'fxRateSource',
+                           'foreignTransactionFeeAmount', 'issuerAppliedRate', 'referenceFxRate', 'rawStatementPayload',
+                           'tripId', 'updatedAt'
+                         ]);
+      }
+
+      // Statement Upload History
+      match /statementUploads/{uploadId} {
+        allow list: if isOwner(userId);
+        allow get, delete: if isOwner(userId) && isValidId(uploadId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(uploadId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'fileName', 'fileFormat', 'fileHash', 'bankName', 'cardId', 'cardName', 'lastFourDigits', 'statementPeriod', 'openingBalance', 'closingBalance', 'uploadDate', 'extractedCount', 'importedCount', 'duplicatesSkippedCount', 'reviewRequiredCount', 'status', 'notes', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'fileName', 'fileFormat', 'fileHash', 'bankName', 'cardId', 'cardName', 'lastFourDigits', 'statementPeriod', 'openingBalance', 'closingBalance', 'uploadDate', 'extractedCount', 'importedCount', 'duplicatesSkippedCount', 'reviewRequiredCount', 'status', 'notes', 'createdAt', 'updatedAt']) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isValidStatementUpload(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(uploadId) &&
+                         isValidStatementUpload(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'notes', 'importedCount', 'duplicatesSkippedCount', 'reviewRequiredCount', 'updatedAt']);
+      }
+
+      // Expense Budgets
+      match /budgets/{budgetId} {
+        allow list: if isOwner(userId);
+        allow get, delete: if isOwner(userId) && isValidId(budgetId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(budgetId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'category', 'period', 'limitAmount', 'currency', 'alertAt50', 'alertAt75', 'alertAt90', 'alertAt100', 'rolloverEnabled', 'active', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'category', 'period', 'limitAmount', 'currency', 'alertAt50', 'alertAt75', 'alertAt90', 'alertAt100', 'rolloverEnabled', 'active', 'createdAt', 'updatedAt']) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isValidExpenseBudget(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(budgetId) &&
+                         isValidExpenseBudget(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['category', 'period', 'limitAmount', 'currency', 'alertAt50', 'alertAt75', 'alertAt90', 'alertAt100', 'rolloverEnabled', 'active', 'updatedAt']);
+      }
+
+      // Custom Merchant Rules
+      match /merchantRules/{ruleId} {
+        allow list: if isOwner(userId);
+        allow get, delete: if isOwner(userId) && isValidId(ruleId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(ruleId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'matchPattern', 'normalizedMerchant', 'defaultCategory', 'defaultSubcategory', 'businessDefault', 'active', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'matchPattern', 'normalizedMerchant', 'defaultCategory', 'defaultSubcategory', 'businessDefault', 'active', 'createdAt', 'updatedAt']) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isValidMerchantRule(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(ruleId) &&
+                         isValidMerchantRule(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['matchPattern', 'normalizedMerchant', 'defaultCategory', 'defaultSubcategory', 'businessDefault', 'active', 'updatedAt']);
+      }
+
+      // Payments
+      match /payments/{paymentId} {
+        allow list: if isOwner(userId);
+        allow get, delete: if isOwner(userId) && isValidId(paymentId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(paymentId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'cardId', 'cardName', 'bankName', 'amount', 'currency', 'paymentDate', 'paymentType', 'confirmationRef', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'cardId', 'cardName', 'bankName', 'amount', 'currency', 'paymentDate', 'paymentType', 'confirmationRef', 'createdAt', 'updatedAt']) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isValidPaymentRecord(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(paymentId) &&
+                         isValidPaymentRecord(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['confirmationRef', 'paymentType', 'updatedAt']);
+      }
+
+      // Offers & Promotions
+      match /offers/{offerId} {
+        allow list: if isOwner(userId);
+        allow get, delete: if isOwner(userId) && isValidId(offerId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(offerId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'cardId', 'cardName', 'bankName', 'title', 'merchant', 'category', 'discountPercent', 'cashbackAmount', 'bonusPoints', 'minSpend', 'maxReward', 'currency', 'startDate', 'expirationDate', 'terms', 'activated', 'favorite', 'used', 'sourceLabel', 'lastVerifiedDate', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'cardId', 'cardName', 'bankName', 'title', 'merchant', 'category', 'discountPercent', 'cashbackAmount', 'bonusPoints', 'minSpend', 'maxReward', 'currency', 'startDate', 'expirationDate', 'terms', 'activated', 'favorite', 'used', 'sourceLabel', 'lastVerifiedDate', 'countryCode', 'networkRequirement', 'officialUrl', 'verifiedEligibilityKnown', 'createdAt', 'updatedAt']) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isValidCardOffer(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(offerId) &&
+                         isValidCardOffer(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'merchant', 'category', 'discountPercent', 'cashbackAmount', 'bonusPoints', 'minSpend', 'maxReward', 'currency', 'expirationDate', 'terms', 'activated', 'favorite', 'used', 'sourceLabel', 'lastVerifiedDate', 'countryCode', 'networkRequirement', 'officialUrl', 'verifiedEligibilityKnown', 'updatedAt']);
+      }
+
+      // Welcome Bonuses
+      match /welcomeBonuses/{bonusId} {
+        allow list: if isOwner(userId);
+        allow get, delete: if isOwner(userId) && isValidId(bonusId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(bonusId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'cardId', 'cardName', 'bankName', 'bonusAmount', 'rewardType', 'estimatedValue', 'currency', 'minimumSpend', 'qualifyingSpend', 'openingDate', 'deadlineDate', 'expectedFulfillmentDate', 'bonusReceived', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'cardId', 'cardName', 'bankName', 'bonusAmount', 'rewardType', 'estimatedValue', 'currency', 'minimumSpend', 'qualifyingSpend', 'openingDate', 'deadlineDate', 'expectedFulfillmentDate', 'bonusReceived', 'createdAt', 'updatedAt']) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isValidWelcomeBonus(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(bonusId) &&
+                         isValidWelcomeBonus(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['qualifyingSpend', 'minimumSpend', 'deadlineDate', 'expectedFulfillmentDate', 'bonusReceived', 'estimatedValue', 'updatedAt']);
+      }
+
+      // Card Benefits
+      match /cardBenefits/{benefitId} {
+        allow list: if isOwner(userId);
+        allow get, delete: if isOwner(userId) && isValidId(benefitId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(benefitId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'cardId', 'cardName', 'bankName', 'benefitName', 'category', 'totalValue', 'usedValue', 'currency', 'expirationDate', 'cashEquivalent', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'cardId', 'cardName', 'bankName', 'benefitName', 'category', 'totalValue', 'usedValue', 'currency', 'expirationDate', 'cashEquivalent', 'createdAt', 'updatedAt']) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isValidCardBenefit(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(benefitId) &&
+                         isValidCardBenefit(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['benefitName', 'totalValue', 'usedValue', 'expirationDate', 'cashEquivalent', 'updatedAt']);
+      }
+
+      // Subscriptions
+      match /subscriptions/{subscriptionId} {
+        allow list: if isOwner(userId);
+        allow get, delete: if isOwner(userId) && isValidId(subscriptionId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(subscriptionId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'cardId', 'cardName', 'merchant', 'amount', 'previousAmount', 'currency', 'frequency', 'nextBillingDate', 'active', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'cardId', 'cardName', 'merchant', 'amount', 'previousAmount', 'currency', 'frequency', 'nextBillingDate', 'active', 'createdAt', 'updatedAt']) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isValidSubscriptionItem(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(subscriptionId) &&
+                         isValidSubscriptionItem(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['amount', 'previousAmount', 'frequency', 'nextBillingDate', 'active', 'cardId', 'cardName', 'updatedAt']);
+      }
+
+      // Family Members
+      match /familyMembers/{memberId} {
+        allow list: if isOwner(userId);
+        allow get, delete: if isOwner(userId) && isValidId(memberId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(memberId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'memberName', 'memberEmail', 'role', 'inviteStatus', 'sharedCardIdsCsv', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'memberName', 'memberEmail', 'role', 'inviteStatus', 'sharedCardIdsCsv', 'createdAt', 'updatedAt']) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isValidFamilyMember(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(memberId) &&
+                         isValidFamilyMember(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['role', 'inviteStatus', 'sharedCardIdsCsv', 'updatedAt']);
+      }
+
+      // Reminders
+      match /reminders/{reminderId} {
+        allow list: if isOwner(userId);
+        allow get, delete: if isOwner(userId) && isValidId(reminderId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(reminderId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'cardId', 'title', 'message', 'reminderType', 'dueDate', 'read', 'snoozedUntil', 'resolved', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'cardId', 'title', 'message', 'reminderType', 'dueDate', 'read', 'snoozedUntil', 'resolved', 'createdAt', 'updatedAt']) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isValidReminderItem(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(reminderId) &&
+                         isValidReminderItem(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['read', 'snoozedUntil', 'resolved', 'updatedAt']);
+      }
+
+      // Travel Trips
+      match /trips/{tripId} {
+        allow list: if isOwner(userId);
+        allow get, delete: if isOwner(userId) && isValidId(tripId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(tripId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'name', 'destinationCountryCode', 'destinationCurrency', 'budgetCurrency', 'budgetAmount', 'startDate', 'endDate', 'packedCardIdsCsv', 'notes', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'name', 'destinationCountryCode', 'destinationCurrency', 'budgetCurrency', 'budgetAmount', 'startDate', 'endDate', 'packedCardIdsCsv', 'notes', 'createdAt', 'updatedAt']) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isValidTravelTrip(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(tripId) &&
+                         isValidTravelTrip(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'destinationCountryCode', 'destinationCurrency', 'budgetCurrency', 'budgetAmount', 'startDate', 'endDate', 'packedCardIdsCsv', 'notes', 'updatedAt']);
+      }
+    }
+  }
+}

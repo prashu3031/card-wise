@@ -1,0 +1,438 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Owner-isolated user profile and CardWise preferences",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner" },
+        "displayName": { "type": "string", "description": "User display name" },
+        "email": { "type": "string", "description": "Owner email (PII restricted to owner)" },
+        "preferredCurrency": { "type": "string", "description": "ISO 4217 display currency code" },
+        "usdToInrRate": { "type": "number", "description": "USD to INR conversion rate for reporting" },
+        "exchangeRateDate": { "type": "string", "description": "ISO date when exchange rate was last updated" },
+        "utilizationAlertThreshold": { "type": "integer", "description": "Credit utilization alert percentage threshold" },
+        "themeMode": { "type": "string", "enum": ["PREMIUM_LIGHT", "PREMIUM_DARK", "MINTDAY", "LIQUID_GLASS", "SUNSET_CORAL", "OCEAN_SKY", "MIDNIGHT", "SYSTEM", "LIGHT", "DARK"], "description": "UI theme preference" },
+        "reminderDaysCsv": { "type": "string", "description": "Comma-separated days before due date for payment reminders" },
+        "homeCountryCode": { "type": "string", "description": "ISO 3166-1 alpha-2 home country code" },
+        "dashboardCurrency": { "type": "string", "description": "ISO 4217 dashboard display currency" },
+        "preferredLanguage": { "type": "string", "description": "BCP-47 language tag" },
+        "timeZoneId": { "type": "string", "description": "IANA timezone ID" },
+        "dateFormatPreference": { "type": "string", "description": "AUTO, ISO, US, INTL, DOT, LONG" },
+        "numberFormatLocale": { "type": "string", "description": "Locale tag for number grouping" },
+        "autoDetectCurrency": { "type": "boolean" },
+        "preferredFxMode": { "type": "string", "enum": ["LIVE", "HISTORICAL_TX_DATE", "MANUAL"] },
+        "biometricLockEnabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": ["userId", "displayName", "preferredCurrency", "usdToInrRate", "exchangeRateDate", "utilizationAlertThreshold", "themeMode", "reminderDaysCsv", "createdAt", "updatedAt"]
+    },
+    "CreditCard": {
+      "title": "CreditCard",
+      "description": "Tracked credit card summary without full card number, CVV, or PIN",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "bankName": { "type": "string" },
+        "cardName": { "type": "string" },
+        "network": { "type": "string", "enum": ["VISA", "MASTERCARD", "AMEX", "DISCOVER", "RUPAY", "JCB", "UNIONPAY", "DINERS"] },
+        "lastFourDigits": { "type": "string" },
+        "cardholderName": { "type": "string" },
+        "currency": { "type": "string" },
+        "creditLimit": { "type": "number" },
+        "currentBalance": { "type": "number" },
+        "statementBalance": { "type": "number" },
+        "minimumPaymentDue": { "type": "number" },
+        "statementClosingDay": { "type": "integer" },
+        "paymentDueDay": { "type": "integer" },
+        "paymentDueDate": { "type": "string" },
+        "paymentStatus": { "type": "string", "enum": ["PAID", "PENDING", "DUE_SOON", "OVERDUE", "PARTIALLY_PAID"] },
+        "lastPaymentAmount": { "type": "number" },
+        "lastPaymentDate": { "type": "string" },
+        "annualFee": { "type": "number" },
+        "openingDate": { "type": "string" },
+        "renewalDate": { "type": "string" },
+        "activeTracking": { "type": "boolean" },
+        "rewardProgram": { "type": "string" },
+        "pointsBalance": { "type": "integer" },
+        "pointsEarnedMonth": { "type": "integer" },
+        "pointsEarnedYear": { "type": "integer" },
+        "pointsRedeemed": { "type": "integer" },
+        "cashbackEarned": { "type": "number" },
+        "pointValueCents": { "type": "number" },
+        "pointsExpiringSoon": { "type": "integer" },
+        "pointsExpirationDate": { "type": "string" },
+        "baseRewardRate": { "type": "number" },
+        "diningRate": { "type": "number" },
+        "groceryRate": { "type": "number" },
+        "travelRate": { "type": "number" },
+        "gasRate": { "type": "number" },
+        "shoppingRate": { "type": "number" },
+        "cardColorHex": { "type": "string" },
+        "cardImageUrl": { "type": "string" },
+        "dataSource": { "type": "string", "enum": ["MANUAL", "IMPORTED", "DEMO"] },
+        "countryCode": { "type": "string" },
+        "issuerId": { "type": "string" },
+        "foreignTransactionFeePercent": { "type": "number" },
+        "noForeignTransactionFee": { "type": "boolean" },
+        "billingCycleDay": { "type": "integer" },
+        "artworkVariantId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "bankName", "cardName", "network", "lastFourDigits", "cardholderName", "currency", "creditLimit", "currentBalance", "statementBalance", "minimumPaymentDue", "statementClosingDay", "paymentDueDay", "paymentDueDate", "paymentStatus", "lastPaymentAmount", "lastPaymentDate", "annualFee", "openingDate", "renewalDate", "activeTracking", "rewardProgram", "pointsBalance", "pointsEarnedMonth", "pointsEarnedYear", "pointsRedeemed", "cashbackEarned", "pointValueCents", "pointsExpiringSoon", "pointsExpirationDate", "baseRewardRate", "diningRate", "groceryRate", "travelRate", "gasRate", "shoppingRate", "cardColorHex", "dataSource", "createdAt", "updatedAt"]
+    },
+    "CardTransaction": {
+      "title": "CardTransaction",
+      "description": "Individual card transaction with normalized merchant, original description, category, split, tags, and audit status",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "cardId": { "type": "string" },
+        "cardName": { "type": "string" },
+        "bankName": { "type": "string" },
+        "lastFourDigits": { "type": "string" },
+        "merchant": { "type": "string" },
+        "originalDescription": { "type": "string" },
+        "amount": { "type": "number" },
+        "currency": { "type": "string" },
+        "category": { "type": "string" },
+        "subcategory": { "type": "string" },
+        "transactionDate": { "type": "string" },
+        "postingDate": { "type": "string" },
+        "transactionType": { "type": "string" },
+        "statementPeriod": { "type": "string" },
+        "importId": { "type": "string" },
+        "rewardPointsEarned": { "type": "integer" },
+        "cashbackEarned": { "type": "number" },
+        "alertStatus": { "type": "string", "enum": ["NONE", "FLAGGED", "LEGITIMATE", "DISMISSED"] },
+        "alertReason": { "type": "string" },
+        "notes": { "type": "string" },
+        "tagsCsv": { "type": "string" },
+        "businessExpense": { "type": "boolean" },
+        "excludeFromAnalytics": { "type": "boolean" },
+        "reviewed": { "type": "boolean" },
+        "pendingStatus": { "type": "string", "enum": ["POSTED", "PENDING"] },
+        "splitJson": { "type": "string" },
+        "deletedAudit": { "type": "boolean" },
+        "dataSource": { "type": "string", "enum": ["MANUAL", "IMPORTED", "DEMO"] },
+        "originalAmount": { "type": "number" },
+        "originalCurrency": { "type": "string" },
+        "settlementAmount": { "type": "number" },
+        "settlementCurrency": { "type": "string" },
+        "merchantCountryCode": { "type": "string" },
+        "cardCountryCode": { "type": "string" },
+        "fxRateApplied": { "type": "number" },
+        "fxRateTimestamp": { "type": "string" },
+        "fxRateSource": { "type": "string" },
+        "foreignTransactionFeeAmount": { "type": "number" },
+        "issuerAppliedRate": { "type": "number" },
+        "referenceFxRate": { "type": "number" },
+        "rawStatementPayload": { "type": "string" },
+        "tripId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "cardId", "cardName", "merchant", "amount", "currency", "category", "transactionDate", "transactionType", "rewardPointsEarned", "cashbackEarned", "alertStatus", "alertReason", "notes", "dataSource", "createdAt", "updatedAt"]
+    },
+    "StatementUploadRecord": {
+      "title": "StatementUploadRecord",
+      "description": "Audit log and duplicate-file hash record for uploaded PDF, CSV, Excel, or OFX statements",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "fileName": { "type": "string" },
+        "fileFormat": { "type": "string", "enum": ["PDF", "CSV", "EXCEL", "OFX", "TEXT"] },
+        "fileHash": { "type": "string" },
+        "bankName": { "type": "string" },
+        "cardId": { "type": "string" },
+        "cardName": { "type": "string" },
+        "lastFourDigits": { "type": "string" },
+        "statementPeriod": { "type": "string" },
+        "openingBalance": { "type": "number" },
+        "closingBalance": { "type": "number" },
+        "uploadDate": { "type": "string" },
+        "extractedCount": { "type": "integer" },
+        "importedCount": { "type": "integer" },
+        "duplicatesSkippedCount": { "type": "integer" },
+        "reviewRequiredCount": { "type": "integer" },
+        "status": { "type": "string", "enum": ["IMPORTED", "PARTIAL", "DUPLICATE_FILE", "FAILED"] },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "fileName", "fileFormat", "fileHash", "bankName", "cardId", "cardName", "lastFourDigits", "statementPeriod", "openingBalance", "closingBalance", "uploadDate", "extractedCount", "importedCount", "duplicatesSkippedCount", "reviewRequiredCount", "status", "notes", "createdAt", "updatedAt"]
+    },
+    "ExpenseBudget": {
+      "title": "ExpenseBudget",
+      "description": "Category or portfolio budget limit with threshold alerts and rollover setting",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "category": { "type": "string" },
+        "period": { "type": "string", "enum": ["MONTHLY", "YEARLY"] },
+        "limitAmount": { "type": "number" },
+        "currency": { "type": "string" },
+        "alertAt50": { "type": "boolean" },
+        "alertAt75": { "type": "boolean" },
+        "alertAt90": { "type": "boolean" },
+        "alertAt100": { "type": "boolean" },
+        "rolloverEnabled": { "type": "boolean" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "category", "period", "limitAmount", "currency", "alertAt50", "alertAt75", "alertAt90", "alertAt100", "rolloverEnabled", "active", "createdAt", "updatedAt"]
+    },
+    "MerchantRule": {
+      "title": "MerchantRule",
+      "description": "Custom merchant normalization and default category rule",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "matchPattern": { "type": "string" },
+        "normalizedMerchant": { "type": "string" },
+        "defaultCategory": { "type": "string" },
+        "defaultSubcategory": { "type": "string" },
+        "businessDefault": { "type": "boolean" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "matchPattern", "normalizedMerchant", "defaultCategory", "defaultSubcategory", "businessDefault", "active", "createdAt", "updatedAt"]
+    },
+    "PaymentRecord": {
+      "title": "PaymentRecord",
+      "description": "Manually recorded credit card bill payment confirmation",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "cardId": { "type": "string" },
+        "cardName": { "type": "string" },
+        "bankName": { "type": "string" },
+        "amount": { "type": "number" },
+        "currency": { "type": "string" },
+        "paymentDate": { "type": "string" },
+        "paymentType": { "type": "string", "enum": ["FULL", "MINIMUM", "PARTIAL", "CUSTOM"] },
+        "confirmationRef": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "cardId", "cardName", "bankName", "amount", "currency", "paymentDate", "paymentType", "confirmationRef", "createdAt", "updatedAt"]
+    },
+    "CardOffer": {
+      "title": "CardOffer",
+      "description": "Bank or merchant promotional offer associated with a card",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "cardId": { "type": "string" },
+        "cardName": { "type": "string" },
+        "bankName": { "type": "string" },
+        "title": { "type": "string" },
+        "merchant": { "type": "string" },
+        "category": { "type": "string" },
+        "discountPercent": { "type": "number" },
+        "cashbackAmount": { "type": "number" },
+        "bonusPoints": { "type": "integer" },
+        "minSpend": { "type": "number" },
+        "maxReward": { "type": "number" },
+        "currency": { "type": "string" },
+        "startDate": { "type": "string" },
+        "expirationDate": { "type": "string" },
+        "terms": { "type": "string" },
+        "activated": { "type": "boolean" },
+        "favorite": { "type": "boolean" },
+        "used": { "type": "boolean" },
+        "sourceLabel": { "type": "string", "enum": ["MANUAL", "VERIFIED", "DEMO"] },
+        "lastVerifiedDate": { "type": "string" },
+        "countryCode": { "type": "string" },
+        "networkRequirement": { "type": "string" },
+        "officialUrl": { "type": "string" },
+        "verifiedEligibilityKnown": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "cardId", "cardName", "bankName", "title", "merchant", "category", "discountPercent", "cashbackAmount", "bonusPoints", "minSpend", "maxReward", "currency", "startDate", "expirationDate", "terms", "activated", "favorite", "used", "sourceLabel", "lastVerifiedDate", "createdAt", "updatedAt"]
+    },
+    "WelcomeBonus": {
+      "title": "WelcomeBonus",
+      "description": "Sign-up bonus minimum spending tracker",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "cardId": { "type": "string" },
+        "cardName": { "type": "string" },
+        "bankName": { "type": "string" },
+        "bonusAmount": { "type": "integer" },
+        "rewardType": { "type": "string", "enum": ["POINTS", "MILES", "CASHBACK"] },
+        "estimatedValue": { "type": "number" },
+        "currency": { "type": "string" },
+        "minimumSpend": { "type": "number" },
+        "qualifyingSpend": { "type": "number" },
+        "openingDate": { "type": "string" },
+        "deadlineDate": { "type": "string" },
+        "expectedFulfillmentDate": { "type": "string" },
+        "bonusReceived": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "cardId", "cardName", "bankName", "bonusAmount", "rewardType", "estimatedValue", "currency", "minimumSpend", "qualifyingSpend", "openingDate", "deadlineDate", "expectedFulfillmentDate", "bonusReceived", "createdAt", "updatedAt"]
+    },
+    "CardBenefit": {
+      "title": "CardBenefit",
+      "description": "Annual credit card benefit or statement credit perk",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "cardId": { "type": "string" },
+        "cardName": { "type": "string" },
+        "bankName": { "type": "string" },
+        "benefitName": { "type": "string" },
+        "category": { "type": "string" },
+        "totalValue": { "type": "number" },
+        "usedValue": { "type": "number" },
+        "currency": { "type": "string" },
+        "expirationDate": { "type": "string" },
+        "cashEquivalent": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "cardId", "cardName", "bankName", "benefitName", "category", "totalValue", "usedValue", "currency", "expirationDate", "cashEquivalent", "createdAt", "updatedAt"]
+    },
+    "SubscriptionItem": {
+      "title": "SubscriptionItem",
+      "description": "Recurring subscription billed to a tracked credit card",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "cardId": { "type": "string" },
+        "cardName": { "type": "string" },
+        "merchant": { "type": "string" },
+        "amount": { "type": "number" },
+        "previousAmount": { "type": "number" },
+        "currency": { "type": "string" },
+        "frequency": { "type": "string", "enum": ["MONTHLY", "YEARLY", "QUARTERLY"] },
+        "nextBillingDate": { "type": "string" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "cardId", "cardName", "merchant", "amount", "previousAmount", "currency", "frequency", "nextBillingDate", "active", "createdAt", "updatedAt"]
+    },
+    "FamilyMember": {
+      "title": "FamilyMember",
+      "description": "Household member invitation and role-based sharing settings",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "memberName": { "type": "string" },
+        "memberEmail": { "type": "string" },
+        "role": { "type": "string", "enum": ["ADMIN", "EDITOR", "VIEWER"] },
+        "inviteStatus": { "type": "string", "enum": ["INVITED", "ACTIVE", "REVOKED"] },
+        "sharedCardIdsCsv": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "memberName", "memberEmail", "role", "inviteStatus", "sharedCardIdsCsv", "createdAt", "updatedAt"]
+    },
+    "ReminderItem": {
+      "title": "ReminderItem",
+      "description": "Payment, reward expiration, fee, or bonus alert in the notification center",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "cardId": { "type": "string" },
+        "title": { "type": "string" },
+        "message": { "type": "string" },
+        "reminderType": { "type": "string", "enum": ["PAYMENT_DUE", "REWARD_EXPIRING", "ANNUAL_FEE", "WELCOME_BONUS", "OFFER_EXPIRING", "UNUSUAL_SPEND"] },
+        "dueDate": { "type": "string" },
+        "read": { "type": "boolean" },
+        "snoozedUntil": { "type": "string" },
+        "resolved": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "cardId", "title", "message", "reminderType", "dueDate", "read", "snoozedUntil", "resolved", "createdAt", "updatedAt"]
+    },
+    "TravelTrip": {
+      "title": "TravelTrip",
+      "description": "International travel trip budget, packed cards, and destination currency record",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "destinationCountryCode": { "type": "string" },
+        "destinationCurrency": { "type": "string" },
+        "budgetCurrency": { "type": "string" },
+        "budgetAmount": { "type": "number" },
+        "startDate": { "type": "string" },
+        "endDate": { "type": "string" },
+        "packedCardIdsCsv": { "type": "string" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "destinationCountryCode", "destinationCurrency", "budgetCurrency", "budgetAmount", "startDate", "endDate", "packedCardIdsCsv", "notes", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner profile and CardWise app preferences"
+    },
+    "/users/{userId}/creditCards/{cardId}": {
+      "schema": { "$ref": "#/entities/CreditCard" },
+      "description": "User's personal credit card portfolio"
+    },
+    "/users/{userId}/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/CardTransaction" },
+      "description": "User's credit card transactions and anomaly alert status"
+    },
+    "/users/{userId}/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/PaymentRecord" },
+      "description": "User's recorded credit card payments"
+    },
+    "/users/{userId}/offers/{offerId}": {
+      "schema": { "$ref": "#/entities/CardOffer" },
+      "description": "User's credit card offers and promotions"
+    },
+    "/users/{userId}/welcomeBonuses/{bonusId}": {
+      "schema": { "$ref": "#/entities/WelcomeBonus" },
+      "description": "User's welcome bonus trackers"
+    },
+    "/users/{userId}/cardBenefits/{benefitId}": {
+      "schema": { "$ref": "#/entities/CardBenefit" },
+      "description": "User's annual credit card benefits and credits"
+    },
+    "/users/{userId}/subscriptions/{subscriptionId}": {
+      "schema": { "$ref": "#/entities/SubscriptionItem" },
+      "description": "User's recurring subscriptions billed to credit cards"
+    },
+    "/users/{userId}/familyMembers/{memberId}": {
+      "schema": { "$ref": "#/entities/FamilyMember" },
+      "description": "User's household sharing invites and permissions"
+    },
+    "/users/{userId}/reminders/{reminderId}": {
+      "schema": { "$ref": "#/entities/ReminderItem" },
+      "description": "User's smart notification center reminders"
+    },
+    "/users/{userId}/statementUploads/{uploadId}": {
+      "schema": { "$ref": "#/entities/StatementUploadRecord" },
+      "description": "User's statement upload audit history"
+    },
+    "/users/{userId}/budgets/{budgetId}": {
+      "schema": { "$ref": "#/entities/ExpenseBudget" },
+      "description": "User's category and portfolio budgets"
+    },
+    "/users/{userId}/merchantRules/{ruleId}": {
+      "schema": { "$ref": "#/entities/MerchantRule" },
+      "description": "User's custom merchant normalization and categorization rules"
+    },
+    "/users/{userId}/trips/{tripId}": {
+      "schema": { "$ref": "#/entities/TravelTrip" },
+      "description": "User's international travel wallet trips and packed card plans"
+    }
+  }
+}

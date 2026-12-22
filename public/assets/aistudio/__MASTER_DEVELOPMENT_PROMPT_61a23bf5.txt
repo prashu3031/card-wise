@@ -1,0 +1,1301 @@
+# MASTER DEVELOPMENT PROMPT
+# Project: CardWise – AI-Powered Credit Card Management Platform
+
+## 1. PROJECT OVERVIEW
+
+Build a fully functional, modern, AI-powered personal credit card management application called **CardWise**.
+
+The application should allow users to manage all their credit cards from different banks and financial institutions in one centralized platform.
+
+The primary objective is to help users:
+
+- Manage multiple credit cards from different banks.
+- Track credit card bills, balances, and payment due dates.
+- Receive automatic payment reminders.
+- Monitor reward points, cashback, and miles.
+- Discover bank-specific offers and promotions.
+- Identify the best credit card to use for every purchase.
+- Track welcome bonuses and spending milestones.
+- Monitor annual fees and maximize card benefits.
+- Identify duplicate transactions and unusual spending.
+- Analyze spending patterns.
+- Improve credit utilization and payment discipline.
+- Manage personal and family credit card portfolios.
+
+The application must feel like a premium financial technology (FinTech) product, with a clean, intuitive, professional interface.
+
+Build an actual working application with interactive features, persistent data, and a scalable backend architecture. Do not build only a static UI prototype.
+
+---
+
+# 2. USER AUTHENTICATION AND PROFILE MANAGEMENT
+
+Implement secure user authentication.
+
+Features:
+
+- User registration.
+- Login and logout.
+- Forgot password.
+- Email verification.
+- User profile management.
+- Profile settings.
+- Secure session management.
+- Account deletion.
+- Data export.
+- User-specific financial data isolation.
+
+Support future family account functionality, allowing users to invite family members and manage shared credit card information with appropriate permissions.
+
+Never expose one user's financial information to another user.
+
+---
+
+# 3. CENTRALIZED CREDIT CARD MANAGEMENT
+
+Allow users to add, manage, and monitor multiple credit cards from different financial institutions.
+
+### Supported card providers
+
+Include support for:
+
+- Chase.
+- American Express.
+- Capital One.
+- Citi.
+- Bank of America.
+- Discover.
+- Wells Fargo.
+- Barclays.
+- US Bank.
+- Other financial institutions.
+
+Allow users to add cards manually or connect supported financial accounts through authorized financial data providers.
+
+### Card information
+
+For every credit card, maintain:
+
+- Bank name.
+- Card name.
+- Card network (Visa, Mastercard, American Express, Discover).
+- Last four digits.
+- Cardholder name.
+- Credit limit.
+- Available credit.
+- Current outstanding balance.
+- Statement balance.
+- Minimum payment due.
+- Statement closing date.
+- Payment due date.
+- Billing cycle.
+- Annual membership fee.
+- Card opening date.
+- Card renewal date.
+- Account status.
+
+### Card management features
+
+- Add new cards.
+- Edit card details.
+- Remove cards.
+- Activate or deactivate card tracking.
+- View individual card details.
+- Upload credit card statements in PDF or CSV format.
+- Manually update balances and credit limits.
+- Import transaction records.
+- Track card history.
+
+Display attractive digital credit card representations in the dashboard.
+
+Never request or store complete card numbers, CVVs, PINs, or banking passwords.
+
+---
+
+# 4. CREDIT CARD BILLS AND PAYMENT MANAGEMENT
+
+Create a centralized payment management dashboard.
+
+### Dashboard information
+
+Display:
+
+- Total outstanding balance across all cards.
+- Total statement balance.
+- Total minimum payment due.
+- Total amount due this month.
+- Total available credit.
+- Upcoming payment deadlines.
+- Payments already completed.
+- Overdue payments.
+
+### Payment tracking
+
+For every card, display:
+
+- Statement generation date.
+- Statement balance.
+- Minimum amount due.
+- Payment due date.
+- Payment status.
+- Last payment date.
+- Last payment amount.
+- Payment history.
+
+### Payment statuses
+
+- Paid.
+- Pending.
+- Due Soon.
+- Overdue.
+- Partially Paid.
+
+### Additional features
+
+- Monthly payment calendar.
+- Payment history.
+- Manual payment recording.
+- Partial payment tracking.
+- Payment confirmation records.
+- Monthly bill summary.
+- Total payment required to clear all statement balances.
+- Filtering by bank and payment status.
+
+Do not automatically initiate payments unless a secure, authorized payment integration is explicitly implemented and approved by the user.
+
+---
+
+# 5. SMART PAYMENT REMINDERS AND NOTIFICATIONS
+
+Build an intelligent payment reminder system.
+
+Default reminders:
+
+- 7 days before payment due date.
+- 3 days before payment due date.
+- 1 day before payment due date.
+- On the payment due date.
+- After the due date if payment remains unpaid.
+
+Features:
+
+- Customizable reminder schedules.
+- In-app notifications.
+- Email notifications.
+- Push notifications where supported.
+- Notification history.
+- Mark reminders as read.
+- Snooze reminders.
+- Mark bills as paid.
+- Avoid duplicate reminders.
+- Stop reminders when payments are recorded.
+
+Create a dedicated notification center.
+
+---
+
+# 6. CREDIT CARD REWARDS AND POINTS MANAGEMENT
+
+Build a centralized rewards management dashboard.
+
+Track reward programs associated with every credit card.
+
+### Supported reward programs
+
+Examples:
+
+- Chase Ultimate Rewards.
+- American Express Membership Rewards.
+- Capital One Miles.
+- Citi ThankYou Points.
+- Hilton Honors.
+- Marriott Bonvoy.
+- Airline loyalty programs.
+- Other hotel and travel loyalty programs.
+
+### Reward information
+
+For every card, display:
+
+- Current points balance.
+- Points earned this month.
+- Points earned this year.
+- Points redeemed.
+- Cashback earned.
+- Miles earned.
+- Points expiring soon.
+- Reward program name.
+- Last updated date.
+
+### Advanced reward features
+
+- Track reward balance history.
+- Track reward redemption.
+- Track point expiration.
+- Track bonus point campaigns.
+- Estimate monetary value of reward points.
+- Configure custom point valuation.
+- Compare reward values across programs.
+- Show total rewards accumulated across all cards.
+- Track transfer partners where applicable.
+- Display possible redemption opportunities.
+
+Allow manual updates when automatic synchronization is unavailable.
+
+Never assume that every point program has a fixed cash value.
+
+---
+
+# 7. OFFERS AND PROMOTIONS MANAGEMENT
+
+Create a dedicated offers and promotions section.
+
+Display offers associated with individual credit cards.
+
+### Offer categories
+
+- Cashback offers.
+- Dining promotions.
+- Shopping discounts.
+- Travel offers.
+- Hotel promotions.
+- Airline promotions.
+- Entertainment offers.
+- Grocery offers.
+- Fuel offers.
+- Bonus reward campaigns.
+- Merchant-specific offers.
+
+### Offer information
+
+Each offer should display:
+
+- Offer name.
+- Bank and associated card.
+- Merchant.
+- Discount percentage.
+- Cashback amount.
+- Reward points offered.
+- Minimum spending requirement.
+- Maximum reward amount.
+- Activation requirement.
+- Offer start date.
+- Expiration date.
+- Terms and conditions.
+- Offer activation status.
+- Source of the offer.
+- Last verified date.
+
+### Offer management features
+
+- Filter by card.
+- Filter by merchant.
+- Filter by category.
+- Search offers.
+- Save favorite offers.
+- Mark offers as activated.
+- Track offer usage.
+- Track offer expiration.
+- Notify users about expiring offers.
+
+Never fabricate offers or promotional information. Clearly distinguish verified offers from manually entered offers and expired promotions.
+
+---
+
+# 8. ADVANCED FEATURE 1 – BEST CARD TO USE: SMART WALLET
+
+This is one of the most important features of CardWise.
+
+Build an intelligent recommendation engine that tells users which credit card to use before making a purchase.
+
+### User experience
+
+Allow users to enter:
+
+- Merchant name.
+- Purchase amount.
+- Purchase category.
+- Optional purchase location.
+
+Example:
+
+User enters:
+
+Merchant: Costco
+Amount: $150
+Category: Groceries
+
+The system should analyze all eligible credit cards and recommend the card offering the highest estimated rewards.
+
+### Recommendation logic
+
+Consider:
+
+- Cashback percentages.
+- Reward point multipliers.
+- Merchant category bonuses.
+- Quarterly spending caps.
+- Annual spending limits.
+- Promotional offers.
+- Welcome bonus requirements.
+- Remaining welcome bonus spending.
+- Reward redemption values.
+- Card-specific benefits.
+- Transaction eligibility.
+
+### Results
+
+Display:
+
+1. Best recommended credit card.
+2. Estimated cashback.
+3. Estimated reward points.
+4. Estimated monetary reward value.
+5. Explanation of why the card is recommended.
+6. Second-best alternative.
+7. Third-best alternative.
+
+### Additional features
+
+- Save favorite recommendations.
+- Recommendation history.
+- Compare multiple cards.
+- Allow custom reward valuations.
+- Show when a recommendation depends on uncertain merchant categorization.
+- Identify whether a purchase contributes toward a welcome bonus.
+
+Build a Smart Wallet page where users can quickly enter a purchase and receive recommendations.
+
+Do not recommend unnecessary spending to earn rewards.
+
+---
+
+# 9. ADVANCED FEATURE 2 – REWARDS EXPIRATION RADAR
+
+Build a dedicated rewards expiration tracking system.
+
+### Features
+
+- Track reward points.
+- Track airline miles.
+- Track hotel points.
+- Track cashback expiration.
+- Track promotional rewards.
+- Store expiration dates.
+- Display reward balances at risk of expiration.
+
+### Expiration dashboard
+
+Show rewards expiring:
+
+- Within 30 days.
+- Within 60 days.
+- Within 90 days.
+- Within 6 months.
+
+### Notifications
+
+Send alerts before expiration.
+
+Allow users to configure notification schedules.
+
+### Additional capabilities
+
+- Suggest possible redemption options.
+- Show total reward value at risk.
+- Display reward program details.
+- Maintain reward balance history.
+- Allow manual balance and expiration updates.
+- Display last synchronization date.
+
+---
+
+# 10. ADVANCED FEATURE 3 – ANNUAL FEE OPTIMIZER
+
+Build an intelligent credit card annual fee analysis tool.
+
+The purpose is to help users understand whether each credit card is worth keeping.
+
+### Track card fees and benefits
+
+- Annual membership fee.
+- Travel credits.
+- Hotel credits.
+- Dining credits.
+- Airport lounge access.
+- Cashback.
+- Reward points.
+- Purchase protection.
+- Travel insurance.
+- Anniversary bonuses.
+- Other card-specific benefits.
+
+### Benefit utilization
+
+Allow users to record:
+
+- Available benefit value.
+- Benefits already used.
+- Remaining benefits.
+- Benefit expiration dates.
+- Annual fee renewal date.
+
+### Annual value calculation
+
+Calculate:
+
+- Total annual fee.
+- Total benefits used.
+- Total rewards earned.
+- Estimated value of rewards.
+- Net annual card value.
+- Remaining benefits.
+- Estimated annual value.
+
+### AI recommendations
+
+Provide recommendations:
+
+- Keep the card.
+- Consider downgrading.
+- Consider cancelling.
+- Use remaining benefits before renewal.
+
+Explain the reasoning behind each recommendation.
+
+Allow users to compare cards side by side.
+
+Do not assume all benefits have cash value or that the user will redeem every available credit.
+
+---
+
+# 11. ADVANCED FEATURE 4 – DUPLICATE CHARGE AND UNUSUAL SPENDING ALERTS
+
+Build intelligent transaction monitoring.
+
+### Detection features
+
+- Identify potential duplicate transactions.
+- Detect unusual spending.
+- Highlight unexpected large purchases.
+- Identify unusual transaction frequency.
+- Detect recurring payment increases.
+- Highlight unfamiliar merchant names.
+- Identify multiple transactions at the same merchant within a short period.
+- Detect spending patterns that differ significantly from historical behavior.
+
+### Alert information
+
+Display:
+
+- Transaction date.
+- Merchant.
+- Transaction amount.
+- Associated credit card.
+- Reason for alert.
+- Detection type.
+- Recommended next action.
+
+### User actions
+
+Allow users to:
+
+- Mark transactions as legitimate.
+- Flag transactions as suspicious.
+- Dismiss alerts.
+- Add notes.
+- Review transaction history.
+
+Important: These alerts are potential indicators, not confirmation of fraud. Do not automatically dispute, reverse, or block transactions.
+
+---
+
+# 12. ADVANCED FEATURE 5 – WELCOME BONUS TRACKER
+
+Build a dedicated welcome bonus tracking system.
+
+This feature should help users track credit card signup offers and minimum spending requirements.
+
+### Welcome bonus information
+
+For every card, allow users to configure:
+
+- Card name.
+- Bank name.
+- Welcome bonus amount.
+- Reward type.
+- Minimum spending requirement.
+- Spending deadline.
+- Card opening date.
+- Current qualifying spending.
+- Expected bonus fulfillment date.
+- Bonus received status.
+
+### Progress tracking
+
+Display:
+
+- Total required spending.
+- Qualifying spending completed.
+- Remaining spending.
+- Percentage completed.
+- Days remaining.
+- Average daily spending required.
+- Expected bonus value.
+
+Use visual progress bars.
+
+### Notifications
+
+Notify users when:
+
+- A welcome bonus is approaching its deadline.
+- Spending progress reaches 50%.
+- Spending progress reaches 75%.
+- Spending progress reaches 90%.
+- Spending requirement is completed.
+- The expected bonus has not been received.
+
+### Additional features
+
+- Automatically calculate qualifying spending from imported transactions when eligibility rules are configured.
+- Allow manual spending updates.
+- Exclude ineligible transactions, refunds, and fees when applicable.
+- Display spending deadline clearly.
+- Maintain historical welcome bonus records.
+
+Do not encourage unnecessary purchases just to complete welcome bonus requirements.
+
+---
+
+# 13. SMART WALLET OVERVIEW WIDGET
+
+Create a dedicated Smart Wallet widget on the main dashboard.
+
+Combine the five advanced features into one intelligent overview.
+
+Display:
+
+1. Best card to use for upcoming purchases.
+2. Reward points expiring soon.
+3. Cards approaching annual fee renewal.
+4. Potential duplicate or unusual transactions.
+5. Welcome bonus completion progress.
+
+Each item must be clickable and open its detailed management page.
+
+---
+
+# 14. SPENDING ANALYTICS AND FINANCIAL INSIGHTS
+
+Build a comprehensive spending analytics dashboard.
+
+### Track spending by category
+
+- Groceries.
+- Dining.
+- Travel.
+- Shopping.
+- Gas.
+- Utilities.
+- Insurance.
+- Entertainment.
+- Healthcare.
+- Subscriptions.
+- Other.
+
+### Analytics
+
+Display:
+
+- Total monthly spending.
+- Total yearly spending.
+- Spending by card.
+- Spending by category.
+- Spending by merchant.
+- Monthly spending trends.
+- Month-over-month comparisons.
+- Cashback earned.
+- Reward points earned.
+- Top spending categories.
+- Largest transactions.
+
+### Interactive reports
+
+- Date range filters.
+- Monthly and yearly views.
+- Card-specific analytics.
+- Category-specific analytics.
+- Download CSV reports.
+- Download PDF reports.
+
+Use interactive charts and graphs.
+
+---
+
+# 15. CREDIT UTILIZATION AND CREDIT HEALTH
+
+Build a credit utilization monitoring module.
+
+### Track
+
+- Total credit limits.
+- Total outstanding balances.
+- Individual card utilization.
+- Overall credit utilization.
+- Available credit.
+- Historical utilization trends.
+
+### Features
+
+- Calculate utilization percentage.
+- Allow users to configure utilization thresholds.
+- Highlight high-utilization cards.
+- Show utilization trends.
+- Provide educational suggestions for managing utilization.
+
+Clearly distinguish estimated utilization from official credit bureau information.
+
+Do not claim to provide an official credit score unless a verified credit bureau integration is implemented.
+
+---
+
+# 16. ANNUAL BENEFITS AND CARD PERKS TRACKER
+
+Build a dedicated benefits management section.
+
+Track:
+
+- Airport lounge access.
+- Travel credits.
+- Hotel credits.
+- Dining credits.
+- Rental car benefits.
+- Travel insurance.
+- Purchase protection.
+- Extended warranty.
+- Streaming credits.
+- Anniversary benefits.
+- Other card-specific perks.
+
+Allow users to:
+
+- Record benefits used.
+- View remaining benefits.
+- Track expiration dates.
+- Receive expiration notifications.
+- View annual benefit utilization.
+
+Display a benefit utilization percentage for each card.
+
+---
+
+# 17. SUBSCRIPTION AND RECURRING PAYMENT TRACKER
+
+Identify and manage recurring card payments.
+
+Examples:
+
+- Netflix.
+- Spotify.
+- Amazon Prime.
+- Phone bills.
+- Internet bills.
+- Insurance.
+- Gym memberships.
+- Cloud subscriptions.
+- Other recurring services.
+
+### Track
+
+- Merchant.
+- Amount.
+- Frequency.
+- Associated credit card.
+- Next expected payment.
+- Previous payment.
+- Price changes.
+
+### Features
+
+- Recurring payment calendar.
+- Upcoming subscription reminders.
+- Subscription spending summary.
+- Detect potential subscription price increases.
+- Identify unused subscriptions when usage data is available.
+
+---
+
+# 18. AI-POWERED FINANCIAL ASSISTANT
+
+Integrate Google's Gemini AI into the application.
+
+Create an AI assistant that can answer questions based on the user's actual application data.
+
+### Example questions
+
+- How many credit cards do I have?
+- What is my total outstanding balance?
+- Which payments are due this week?
+- How many reward points do I have across all cards?
+- Which points are expiring soon?
+- Which credit card should I use at Costco?
+- Which card offers the best dining rewards?
+- Which card has the highest credit utilization?
+- Which card is costing me more in annual fees?
+- Which offers are expiring this month?
+- How much cashback did I earn this year?
+- How much do I need to pay across all cards this month?
+- Am I close to completing my welcome bonus?
+- Should I consider downgrading any of my annual-fee cards?
+
+### AI capabilities
+
+- Analyze spending patterns.
+- Compare reward programs.
+- Recommend the best card for purchases.
+- Identify reward optimization opportunities.
+- Summarize monthly spending.
+- Highlight unusual financial patterns.
+- Provide personalized insights.
+
+The AI must retrieve data from the application's authorized backend rather than inventing balances, offers, or transactions.
+
+Clearly label estimates, assumptions, and missing information.
+
+Never present AI-generated suggestions as guaranteed financial outcomes.
+
+---
+
+# 19. FAMILY CREDIT CARD MANAGEMENT
+
+Build the application with future household support in mind.
+
+Allow users to:
+
+- Invite family members.
+- Add authorized household cards.
+- View combined household credit card balances.
+- Track individual card payments.
+- View household reward balances.
+- Share selected financial summaries.
+- Set different permissions for household members.
+
+Implement role-based access controls.
+
+Do not share sensitive card information without authorization.
+
+---
+
+# 20. MULTI-CURRENCY AND MULTI-COUNTRY SUPPORT
+
+Design CardWise to support multiple countries.
+
+Initially prioritize:
+
+- United States.
+- India.
+
+Support:
+
+- USD.
+- INR.
+- Other currencies in the future.
+
+### Features
+
+- Currency selection.
+- Currency conversion for reporting.
+- Country-specific card issuers.
+- Different billing cycles.
+- Country-specific payment formats.
+- Separate card reward programs.
+- Multi-country spending analytics.
+
+For currency conversion, use a reliable exchange-rate source and show the exchange-rate date.
+
+Do not combine USD and INR balances without clearly displaying the currency and conversion methodology.
+
+---
+
+# 21. MAIN APPLICATION DASHBOARD
+
+Create a premium dashboard with the following navigation menu:
+
+1. Overview.
+2. My Credit Cards.
+3. Bills and Payments.
+4. Rewards and Points.
+5. Offers and Promotions.
+6. Smart Wallet.
+7. Rewards Expiration Radar.
+8. Annual Fee Optimizer.
+9. Welcome Bonus Tracker.
+10. Transaction Alerts.
+11. Spending Analytics.
+12. Credit Health.
+13. Card Benefits.
+14. Subscriptions.
+15. AI Financial Assistant.
+16. Family Management.
+17. Settings.
+
+### Dashboard summary cards
+
+At the top, display:
+
+- Total Credit Cards.
+- Total Credit Limit.
+- Total Outstanding Balance.
+- Total Available Credit.
+- Upcoming Payments.
+- Total Reward Points.
+- Total Cashback Earned.
+- Total Annual Fees.
+
+### Dashboard widgets
+
+Below the summary cards, display:
+
+- Upcoming payment reminders.
+- Credit card portfolio.
+- Monthly spending chart.
+- Reward points summary.
+- Expiring offers.
+- Rewards expiration alerts.
+- Annual fee renewal alerts.
+- Welcome bonus progress.
+- Potential duplicate transaction alerts.
+- Smart Wallet recommendations.
+- Recent transactions.
+- AI financial insights.
+
+Make dashboard widgets customizable where practical.
+
+---
+
+# 22. USER INTERFACE AND DESIGN REQUIREMENTS
+
+Build a premium FinTech interface.
+
+### Design style
+
+- Modern and professional.
+- Minimal and clean.
+- Attractive digital credit card visuals.
+- Clear typography.
+- Consistent spacing.
+- Professional financial dashboard.
+- Responsive layouts.
+
+### Visual elements
+
+- Summary cards.
+- Interactive charts.
+- Progress bars.
+- Payment status indicators.
+- Reward point indicators.
+- Notification badges.
+- Card issuer logos where permitted.
+- Search and filter controls.
+- Tables with sorting.
+- Calendar views.
+
+### Themes
+
+Support:
+
+- Light mode.
+- Dark mode.
+
+### Responsive support
+
+The application must work smoothly on:
+
+- Desktop.
+- Laptop.
+- Tablet.
+- Mobile browsers.
+
+Prioritize mobile-friendly navigation and layouts.
+
+---
+
+# 23. BANK INTEGRATIONS AND AUTOMATIC DATA SYNCHRONIZATION
+
+Design the application to support authorized bank integrations.
+
+Investigate financial data providers such as:
+
+- Plaid.
+- MX.
+- Finicity.
+- Other suitable providers.
+
+Where supported, retrieve:
+
+- Credit card account information.
+- Balances.
+- Credit limits.
+- Transaction history.
+- Statement information.
+- Payment details, if available.
+
+### Integration requirements
+
+- Use authorized OAuth or token-based account connections where supported.
+- Securely store access tokens on the backend.
+- Provide account connection status.
+- Display the last synchronization time.
+- Handle expired connections.
+- Allow users to disconnect accounts.
+- Support manual synchronization.
+- Handle API failures gracefully.
+
+Important:
+
+Not every financial institution provides every data field.
+
+Reward points, card offers, annual benefits, and promotional details may require separate integrations or manual entry.
+
+Never scrape bank websites or collect online banking passwords.
+
+Build manual data entry and statement upload as first-class features.
+
+Clearly label synchronized, manually entered, estimated, and imported data.
+
+---
+
+# 24. STATEMENT UPLOAD AND TRANSACTION IMPORT
+
+Allow users to upload:
+
+- PDF credit card statements.
+- CSV transaction files.
+- Supported spreadsheet files.
+
+### Processing requirements
+
+- Extract transaction dates.
+- Extract merchant names.
+- Extract transaction amounts.
+- Identify transaction types.
+- Identify statement balances.
+- Identify payment due dates.
+- Identify minimum payment amounts.
+- Categorize transactions.
+- Detect potential duplicates.
+
+Use Gemini or an appropriate document-processing service to assist with statement extraction.
+
+Require user review and confirmation before saving extracted financial information.
+
+Handle scanned PDFs and extraction failures gracefully.
+
+Do not silently overwrite existing financial records.
+
+---
+
+# 25. SECURITY AND DATA PRIVACY
+
+Security is a critical requirement.
+
+Implement:
+
+- Secure authentication.
+- Role-based access controls.
+- User-specific data isolation.
+- HTTPS.
+- Backend-only API secrets.
+- Secure token storage.
+- Database access rules.
+- Input validation.
+- Rate limiting.
+- Audit logs.
+- Secure error handling.
+- Data deletion functionality.
+- User data export functionality.
+
+Never store:
+
+- Full credit card numbers.
+- CVV codes.
+- PINs.
+- Banking passwords.
+- Unnecessary sensitive authentication information.
+
+Do not expose Gemini API keys or financial integration secrets in frontend code.
+
+Use the principle of least privilege for all integrations.
+
+Clearly explain which information is stored and how connected accounts are used.
+
+---
+
+# 26. TECHNICAL ARCHITECTURE
+
+Use a scalable architecture.
+
+### Preferred technology stack
+
+Frontend:
+- React.
+- TypeScript.
+- Tailwind CSS.
+- Reusable component architecture.
+
+Backend:
+- Firebase or an appropriate secure backend.
+- Cloud Functions or equivalent server-side APIs.
+
+Database:
+- Cloud Firestore or a suitable relational database where appropriate.
+
+Authentication:
+- Firebase Authentication or equivalent.
+
+AI:
+- Google Gemini API.
+
+Charts:
+- Recharts.
+
+Document processing:
+- Gemini document understanding or an appropriate PDF extraction service.
+
+Notifications:
+- Firebase Cloud Messaging.
+- Email notification provider.
+
+### Architecture requirements
+
+- Separate frontend and backend responsibilities.
+- Use reusable components.
+- Implement modular services.
+- Create structured database collections.
+- Implement proper validation.
+- Maintain transaction history.
+- Add loading and error states.
+- Implement pagination for large transaction histories.
+- Use server-side processing for sensitive operations.
+- Implement automated tests for critical financial calculations.
+
+Do not put API secrets in frontend environment variables or client-side source code.
+
+---
+
+# 27. DATABASE DESIGN
+
+Create an appropriate database structure.
+
+Suggested entities:
+
+- Users.
+- UserProfiles.
+- CreditCards.
+- FinancialAccounts.
+- Transactions.
+- Statements.
+- Bills.
+- Payments.
+- Rewards.
+- RewardTransactions.
+- RewardExpirations.
+- Offers.
+- OfferRedemptions.
+- WelcomeBonuses.
+- CardBenefits.
+- AnnualFees.
+- Subscriptions.
+- Notifications.
+- TransactionAlerts.
+- FamilyMembers.
+- AccountConnections.
+- CurrencyRates.
+- UserSettings.
+
+Use unique identifiers and appropriate relationships.
+
+Maintain timestamps and audit information for important financial records.
+
+Avoid storing duplicate financial data unnecessarily.
+
+---
+
+# 28. DEMO DATA AND TESTING
+
+Before connecting real bank accounts, build a complete demo environment.
+
+Create realistic sample data for:
+
+- Multiple credit cards.
+- Different bank providers.
+- Different credit limits.
+- Outstanding balances.
+- Statement balances.
+- Different payment deadlines.
+- Paid and overdue payments.
+- Reward balances.
+- Expiring reward points.
+- Promotional offers.
+- Welcome bonus progress.
+- Annual fee renewals.
+- Transactions.
+- Recurring subscriptions.
+- Potential duplicate transactions.
+
+Use realistic sample card portfolios from different issuers.
+
+Clearly label all demo information.
+
+Allow users to switch between demo mode and their actual account data without mixing the two.
+
+### Test scenarios
+
+Test:
+
+1. Adding a new credit card.
+2. Updating a card balance.
+3. Recording a payment.
+4. Generating payment reminders.
+5. Updating reward balances.
+6. Tracking reward expiration.
+7. Calculating credit utilization.
+8. Comparing cards in Smart Wallet.
+9. Calculating annual card value.
+10. Tracking welcome bonuses.
+11. Detecting potential duplicate transactions.
+12. Uploading statements.
+13. Filtering transactions.
+14. Exporting reports.
+15. Managing family permissions.
+
+Ensure calculations are accurate and consistent.
+
+---
+
+# 29. DEVELOPMENT PHASES
+
+Build the application incrementally.
+
+Do not attempt to implement every complex feature simultaneously.
+
+### PHASE 1 – Core Application
+
+Build:
+
+- Complete responsive UI.
+- User authentication.
+- Main dashboard.
+- Credit card management.
+- Manual balance entry.
+- Bills and payment tracking.
+- Payment calendar.
+- Payment reminders.
+- Reward points management.
+
+Use realistic demo data.
+
+### PHASE 2 – Advanced Card Management
+
+Build:
+
+- Offers and promotions.
+- Rewards Expiration Radar.
+- Annual Fee Optimizer.
+- Welcome Bonus Tracker.
+- Card benefits tracker.
+- Spending analytics.
+- Credit utilization.
+- Subscription tracking.
+
+### PHASE 3 – Smart Features
+
+Build:
+
+- Smart Wallet recommendations.
+- Best card to use engine.
+- Duplicate transaction detection.
+- Unusual spending alerts.
+- AI financial assistant.
+- Advanced reward optimization.
+
+### PHASE 4 – Real Integrations
+
+Build:
+
+- Authorized bank connections.
+- Automatic transaction synchronization.
+- Balance synchronization.
+- Statement imports.
+- Email notifications.
+- Push notifications.
+- External reward and offer integrations where supported.
+
+### PHASE 5 – Production Readiness
+
+Implement:
+
+- Security testing.
+- Automated tests.
+- Error handling.
+- Performance optimization.
+- Backup and recovery.
+- Monitoring.
+- Deployment.
+- User documentation.
+
+---
+
+# 30. IMPLEMENTATION INSTRUCTIONS FOR GOOGLE AI STUDIO
+
+Follow these development instructions carefully.
+
+1. First, understand the complete application requirements.
+2. Create the application architecture.
+3. Generate the complete frontend UI.
+4. Build all main pages and navigation.
+5. Populate the dashboard with realistic demo data.
+6. Implement functional interactions.
+7. Implement calculations for balances, rewards, utilization, annual fees, and welcome bonuses.
+8. Implement persistent data storage.
+9. Build the backend services.
+10. Integrate Gemini for the AI assistant and recommendation engine.
+11. Implement notifications.
+12. Prepare the application for secure financial integrations.
+
+### Important implementation rules
+
+- Do not generate a static mockup.
+- Do not create buttons that do nothing.
+- Do not display hardcoded values as if they were live financial information.
+- Every dashboard widget should display meaningful information.
+- Every major feature should have a dedicated functional page.
+- All calculations should use real application data.
+- Use reusable components.
+- Ensure the application builds without errors.
+- Handle missing data gracefully.
+- Maintain consistent UI across all pages.
+- Preserve existing functionality when adding new features.
+
+If the entire application cannot be implemented in one generation, complete Phase 1 first, verify that it works, and then implement subsequent phases without replacing or breaking existing functionality.
+
+---
+
+# 31. FINAL PRODUCT EXPECTATION
+
+The final product should be a professional, fully functional AI-powered credit card management platform.
+
+CardWise should help users answer five important questions:
+
+1. How much do I owe across all my credit cards?
+2. When should I pay my credit card bills?
+3. How many reward points, cashback, and benefits do I have?
+4. Which credit card should I use for my next purchase?
+5. Am I getting maximum value from the credit cards I own?
+
+The application should combine credit card management, payment tracking, rewards optimization, promotional offers, spending analytics, and AI-powered financial insights into one seamless experience.
+
+Build it with a strong focus on accuracy, security, usability, and future scalability.
+
+**The goal is to create a product that users would genuinely want to use every day, not just a dashboard that looks attractive.**

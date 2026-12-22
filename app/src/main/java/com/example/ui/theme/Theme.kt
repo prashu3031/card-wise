@@ -829,132 +829,132 @@ private fun buildVisualStyle(option: CardWiseThemeOption): CardWiseVisualStyle {
             val subtle = LiquidGlassSubtle
             val heroW = GlassWidgetPalette(
                 gradient = listOf(
-                    Color(0x8FFFFFFF),
-                    Color(0x5CE0EEFF),
-                    Color(0x7DF4F8FF)
+                    Color(0xD8FFFFFF),
+                    Color(0xB2E2EEFF),
+                    Color(0xC8F5F9FF)
                 ),
                 borderColors = listOf(
-                    Color(0xFCFFFFFF),
-                    Color(0xCC93C5FD),
-                    Color(0xB3A5B4FC),
-                    Color(0xF5FFFFFF)
+                    Color(0xFFFFFFFF),
+                    Color(0xD493C5FD),
+                    Color(0xC4A5B4FC),
+                    Color(0xFAFFFFFF)
                 ),
                 accent = Color(0xFF0284C7),
                 secondaryAccent = Color(0xFF2563EB),
                 ink = ink,
                 subtleInk = subtle,
-                innerSurface = Color(0x73FFFFFF),
-                shadowColor = Color(0xFF1E3A8A).copy(alpha = 0.22f)
+                innerSurface = Color(0xA8FFFFFF),
+                shadowColor = Color(0xFF1E3A8A).copy(alpha = 0.14f)
             )
             val spendW = GlassWidgetPalette(
                 gradient = listOf(
-                    Color(0x8AFFFFFF),
-                    Color(0x54E3EEFF),
-                    Color(0x75F2F7FF)
+                    Color(0xD6FFFFFF),
+                    Color(0xB0E5F0FF),
+                    Color(0xC6F4F8FF)
                 ),
                 borderColors = listOf(
-                    Color(0xFCFFFFFF),
-                    Color(0xC293C5FD),
-                    Color(0xF0FFFFFF)
+                    Color(0xFFFFFFFF),
+                    Color(0xCC93C5FD),
+                    Color(0xF5FFFFFF)
                 ),
                 accent = Color(0xFF1D4ED8),
                 secondaryAccent = Color(0xFF0284C7),
                 ink = Color(0xFF091426),
                 subtleInk = Color(0xFF394D6B),
-                innerSurface = Color(0x6EFFFFFF),
-                shadowColor = Color(0xFF1E3A8A).copy(alpha = 0.19f)
+                innerSurface = Color(0xA6FFFFFF),
+                shadowColor = Color(0xFF1E3A8A).copy(alpha = 0.13f)
             )
             val rewardW = GlassWidgetPalette(
                 gradient = listOf(
-                    Color(0x8AFFFFFF),
-                    Color(0x54FDE8F3),
-                    Color(0x75F3E8FF)
+                    Color(0xD6FFFFFF),
+                    Color(0xB0FDE8F3),
+                    Color(0xC6F4ECFF)
                 ),
                 borderColors = listOf(
-                    Color(0xFCFFFFFF),
-                    Color(0xB8F9A8D4),
-                    Color(0xB3C4B5FD),
-                    Color(0xF0FFFFFF)
+                    Color(0xFFFFFFFF),
+                    Color(0xC4F9A8D4),
+                    Color(0xC0C4B5FD),
+                    Color(0xF5FFFFFF)
                 ),
                 accent = Color(0xFFDB2777),
                 secondaryAccent = Color(0xFF7C3AED),
                 ink = Color(0xFF1E1024),
                 subtleInk = Color(0xFF5A3D61),
-                innerSurface = Color(0x6EFFFFFF),
-                shadowColor = Color(0xFF4C1D95).copy(alpha = 0.18f)
+                innerSurface = Color(0xA6FFFFFF),
+                shadowColor = Color(0xFF4C1D95).copy(alpha = 0.13f)
             )
             val limitW = GlassWidgetPalette(
                 gradient = listOf(
-                    Color(0x8AFFFFFF),
-                    Color(0x54DCFCE7),
-                    Color(0x75E0F2FE)
+                    Color(0xD6FFFFFF),
+                    Color(0xB0DFFCEB),
+                    Color(0xC6E6F4FE)
                 ),
                 borderColors = listOf(
-                    Color(0xFCFFFFFF),
-                    Color(0xB86EE7B7),
-                    Color(0xF0FFFFFF)
+                    Color(0xFFFFFFFF),
+                    Color(0xC46EE7B7),
+                    Color(0xF5FFFFFF)
                 ),
                 accent = Color(0xFF059669),
                 secondaryAccent = Color(0xFF0284C7),
                 ink = Color(0xFF072118),
                 subtleInk = Color(0xFF2D594B),
-                innerSurface = Color(0x6EFFFFFF),
-                shadowColor = Color(0xFF065F46).copy(alpha = 0.17f)
+                innerSurface = Color(0xA6FFFFFF),
+                shadowColor = Color(0xFF065F46).copy(alpha = 0.12f)
             )
             val feeW = GlassWidgetPalette(
                 gradient = listOf(
-                    Color(0x8AFFFFFF),
-                    Color(0x54EDE9FE),
-                    Color(0x75E0E7FF)
+                    Color(0xD6FFFFFF),
+                    Color(0xB0EEEAFF),
+                    Color(0xC6E5EAFF)
                 ),
                 borderColors = listOf(
-                    Color(0xFCFFFFFF),
-                    Color(0xB8A5B4FC),
-                    Color(0xF0FFFFFF)
+                    Color(0xFFFFFFFF),
+                    Color(0xC4A5B4FC),
+                    Color(0xF5FFFFFF)
                 ),
                 accent = Color(0xFF6D28D9),
                 secondaryAccent = Color(0xFF2563EB),
                 ink = Color(0xFF17123B),
                 subtleInk = Color(0xFF463F73),
-                innerSurface = Color(0x6EFFFFFF),
-                shadowColor = Color(0xFF312E81).copy(alpha = 0.18f)
+                innerSurface = Color(0xA6FFFFFF),
+                shadowColor = Color(0xFF312E81).copy(alpha = 0.13f)
             )
             val payW = GlassWidgetPalette(
                 gradient = listOf(
-                    Color(0x8AFFFFFF),
-                    Color(0x54FEF3C7),
-                    Color(0x75FFFBEB)
+                    Color(0xD6FFFFFF),
+                    Color(0xB0FEF3C7),
+                    Color(0xC6FFFBEB)
                 ),
                 borderColors = listOf(
-                    Color(0xFCFFFFFF),
-                    Color(0xB8FCD34D),
-                    Color(0xF0FFFFFF)
+                    Color(0xFFFFFFFF),
+                    Color(0xC4FCD34D),
+                    Color(0xF5FFFFFF)
                 ),
                 accent = Color(0xFFD97706),
                 secondaryAccent = Color(0xFFF59E0B),
                 ink = Color(0xFF291A06),
                 subtleInk = Color(0xFF664C23),
-                innerSurface = Color(0x6EFFFFFF),
-                shadowColor = Color(0xFF78350F).copy(alpha = 0.16f)
+                innerSurface = Color(0xA6FFFFFF),
+                shadowColor = Color(0xFF78350F).copy(alpha = 0.12f)
             )
             val aiW = GlassWidgetPalette(
                 gradient = listOf(
-                    Color(0x8AFFFFFF),
-                    Color(0x54E0E7FF),
-                    Color(0x75E0F2FE)
+                    Color(0xD6FFFFFF),
+                    Color(0xB0E3EBFF),
+                    Color(0xC6E5F4FE)
                 ),
                 borderColors = listOf(
-                    Color(0xFCFFFFFF),
-                    Color(0xC293C5FD),
-                    Color(0xB3A5B4FC),
-                    Color(0xF0FFFFFF)
+                    Color(0xFFFFFFFF),
+                    Color(0xCC93C5FD),
+                    Color(0xC0A5B4FC),
+                    Color(0xF5FFFFFF)
                 ),
                 accent = Color(0xFF4F46E5),
                 secondaryAccent = Color(0xFF0284C7),
                 ink = ink,
                 subtleInk = subtle,
-                innerSurface = Color(0x73FFFFFF),
-                shadowColor = Color(0xFF1E3A8A).copy(alpha = 0.19f)
+                innerSurface = Color(0xA8FFFFFF),
+                shadowColor = Color(0xFF1E3A8A).copy(alpha = 0.13f)
             )
             CardWiseVisualStyle(
                 option = option,
@@ -964,14 +964,14 @@ private fun buildVisualStyle(option: CardWiseThemeOption): CardWiseVisualStyle {
                 heroBorder = Color(0xFFFFFFFF),
                 heroInk = ink,
                 heroSubtleInk = subtle,
-                heroInnerPillBg = Color(0x73FFFFFF),
-                spendingBentoBg = Color(0x73E6F0FF),
+                heroInnerPillBg = Color(0xA8FFFFFF),
+                spendingBentoBg = Color(0xB0E6F0FF),
                 spendingBentoAccent = Color(0xFF1D4ED8),
                 spendingBentoInk = Color(0xFF091426),
-                rewardsBentoBg = Color(0x73FBE8F4),
+                rewardsBentoBg = Color(0xB0FBE8F4),
                 rewardsBentoAccent = Color(0xFFDB2777),
                 rewardsBentoInk = Color(0xFF1E1024),
-                lavenderBentoBg = Color(0x73EDE9FE),
+                lavenderBentoBg = Color(0xB0EDE9FE),
                 lavenderBentoAccent = Color(0xFF6D28D9),
                 goldAccent = Color(0xFFD97706),
                 availableCreditWidget = heroW,
@@ -983,18 +983,18 @@ private fun buildVisualStyle(option: CardWiseThemeOption): CardWiseVisualStyle {
                 aiInsightsWidget = aiW,
                 cardFillBrush = Brush.linearGradient(
                     colors = listOf(
-                        Color(0x8FFFFFFF),
-                        Color(0x5CE6F0FE),
-                        Color(0x7AF7FAFF)
+                        Color(0xD6FFFFFF),
+                        Color(0xB0E8F1FE),
+                        Color(0xC6F7FAFF)
                     ),
                     start = Offset(0f, 0f),
                     end = Offset(720f, 640f)
                 ),
                 cardBorderBrush = Brush.linearGradient(
                     colors = listOf(
-                        Color(0xFCFFFFFF),
+                        Color(0xFFFFFFFF),
                         Color(0xCC93C5FD),
-                        Color(0xB3C7D2FE),
+                        Color(0xBCC7D2FE),
                         Color(0xFAFFFFFF)
                     ),
                     start = Offset(0f, 0f),
@@ -1002,18 +1002,18 @@ private fun buildVisualStyle(option: CardWiseThemeOption): CardWiseVisualStyle {
                 ),
                 cardHighlightBrush = Brush.verticalGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = 0.56f),
-                        Color.White.copy(alpha = 0.05f),
-                        Color(0x1638BDF8)
+                        Color.White.copy(alpha = 0.42f),
+                        Color.White.copy(alpha = 0.04f),
+                        Color(0x1438BDF8)
                     )
                 ),
-                cardShadowColor = Color(0xFF1E3A8A).copy(alpha = 0.22f),
-                cardElevation = 15.dp,
+                cardShadowColor = Color(0xFF1E3A8A).copy(alpha = 0.14f),
+                cardElevation = 10.dp,
                 navDockFillBrush = Brush.linearGradient(
                     colors = listOf(
-                        Color(0x8CFFFFFF),
-                        Color(0x5CE0EEFF),
-                        Color(0x78F2F7FF)
+                        Color(0xCCFFFFFF),
+                        Color(0xA6E0EEFF),
+                        Color(0xBCF2F7FF)
                     )
                 ),
                 navDockBorderBrush = Brush.linearGradient(
@@ -1593,9 +1593,9 @@ fun Modifier.appleLiquidGlassOptics(
 private fun resolveTierElevation(baseElevation: Dp, tier: GlassMaterialTier, isGlass: Boolean): Dp {
     if (!isGlass) return baseElevation
     return when (tier) {
-        GlassMaterialTier.CLEAR_GLASS -> (baseElevation - 2.dp).coerceAtLeast(6.dp)
-        GlassMaterialTier.FROSTED_GLASS -> baseElevation + 1.dp
-        GlassMaterialTier.ELEVATED_GLASS -> baseElevation + 6.dp
+        GlassMaterialTier.CLEAR_GLASS -> (baseElevation - 4.dp).coerceAtLeast(2.dp)
+        GlassMaterialTier.FROSTED_GLASS -> baseElevation
+        GlassMaterialTier.ELEVATED_GLASS -> baseElevation + 2.dp
     }
 }
 
@@ -1749,9 +1749,9 @@ fun Modifier.livelyInnerGlassSurface(
         val baseDark = tintColor ?: Color(0xFF171C24)
         Brush.linearGradient(
             colors = listOf(
-                Color(0xFF222A35).copy(alpha = if (tier == GlassMaterialTier.CLEAR_GLASS) 0.58f else 0.72f),
-                baseDark.copy(alpha = if (tier == GlassMaterialTier.CLEAR_GLASS) 0.52f else 0.66f),
-                Color(0xFF141820).copy(alpha = if (tier == GlassMaterialTier.CLEAR_GLASS) 0.58f else 0.72f)
+                Color(0xFF222A35).copy(alpha = if (tier == GlassMaterialTier.CLEAR_GLASS) 0.72f else 0.82f),
+                baseDark.copy(alpha = if (tier == GlassMaterialTier.CLEAR_GLASS) 0.66f else 0.76f),
+                Color(0xFF141820).copy(alpha = if (tier == GlassMaterialTier.CLEAR_GLASS) 0.72f else 0.82f)
             ),
             start = Offset(0f, 0f),
             end = Offset(420f, 360f)
@@ -1759,9 +1759,9 @@ fun Modifier.livelyInnerGlassSurface(
     } else {
         Brush.linearGradient(
             colors = listOf(
-                Color.White.copy(alpha = if (tier == GlassMaterialTier.CLEAR_GLASS) 0.44f else 0.58f),
-                (tintColor ?: Color(0xFFF3F7FE)).copy(alpha = if (tier == GlassMaterialTier.CLEAR_GLASS) 0.28f else 0.40f),
-                Color.White.copy(alpha = if (tier == GlassMaterialTier.CLEAR_GLASS) 0.38f else 0.50f)
+                Color.White.copy(alpha = if (tier == GlassMaterialTier.CLEAR_GLASS) 0.72f else 0.82f),
+                (tintColor ?: Color(0xFFF3F7FE)).copy(alpha = if (tier == GlassMaterialTier.CLEAR_GLASS) 0.56f else 0.68f),
+                Color.White.copy(alpha = if (tier == GlassMaterialTier.CLEAR_GLASS) 0.68f else 0.78f)
             ),
             start = Offset(0f, 0f),
             end = Offset(420f, 360f)
@@ -1771,34 +1771,23 @@ fun Modifier.livelyInnerGlassSurface(
     val borderBrush = if (style.isDark) {
         Brush.linearGradient(
             colors = listOf(
-                Color.White.copy(alpha = 0.21f),
-                Color(0xFF94A3B8).copy(alpha = 0.14f),
-                Color.White.copy(alpha = 0.08f)
+                Color.White.copy(alpha = 0.24f),
+                Color(0xFF94A3B8).copy(alpha = 0.16f),
+                Color.White.copy(alpha = 0.10f)
             )
         )
     } else {
         Brush.linearGradient(
             colors = listOf(
                 Color.White.copy(alpha = 0.98f),
-                resolvedAccent.copy(alpha = 0.28f),
-                Color.White.copy(alpha = 0.84f)
+                resolvedAccent.copy(alpha = 0.30f),
+                Color.White.copy(alpha = 0.86f)
             )
         )
     }
 
-    val innerElevation = when (tier) {
-        GlassMaterialTier.CLEAR_GLASS -> 6.dp
-        GlassMaterialTier.FROSTED_GLASS -> 9.dp
-        GlassMaterialTier.ELEVATED_GLASS -> 12.dp
-    }
-
+    // Nested glass wells sit flush inside frosted cards without casting a dark shadow band through translucent content.
     return this
-        .shadow(
-            elevation = innerElevation,
-            shape = shape,
-            ambientColor = if (style.isDark) Color(0xFF000000).copy(alpha = 0.50f) else Color(0xFF1E3A8A).copy(alpha = 0.14f),
-            spotColor = if (style.isDark) Color(0xFF000000).copy(alpha = 0.55f) else Color(0xFF1E3A8A).copy(alpha = 0.18f)
-        )
         .clip(shape)
         .background(glassFill)
         .border(

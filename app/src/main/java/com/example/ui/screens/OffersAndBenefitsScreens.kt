@@ -62,12 +62,14 @@ import com.example.model.CardBenefit
 import com.example.model.CardCategories
 import com.example.model.CardOffer
 import com.example.model.CreditCard
+import com.example.ui.components.CardWiseFilterPill
 import com.example.ui.components.DemoModeBanner
 import com.example.ui.components.StatusPill
 import com.example.ui.theme.AmberBright
 import com.example.ui.theme.CobaltSecondary
 import com.example.ui.theme.CrimsonError
 import com.example.ui.theme.EmeraldPrimary
+import com.example.ui.theme.livelyCardSurface
 import com.example.viewmodel.CardWiseUiState
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -150,10 +152,11 @@ fun OffersScreen(
                         }
                     }
                     items(listOf("ALL", "GROCERIES", "DINING", "TRAVEL", "SHOPPING", "GAS", "ENTERTAINMENT")) { cat ->
-                        FilterChip(
+                        CardWiseFilterPill(
+                            label = if (cat == "ALL") "All" else CardCategories.displayLabel(cat),
                             selected = selectedCategory == cat,
                             onClick = { selectedCategory = cat },
-                            label = { Text(if (cat == "ALL") "All" else CardCategories.displayLabel(cat)) }
+                            compact = true
                         )
                     }
                 }
@@ -162,17 +165,13 @@ fun OffersScreen(
             items(filtered, key = { it.id }) { offer ->
                 val daysLeft = CardWiseEngine.daysUntil(offer.expirationDate)
                 val expired = daysLeft != null && daysLeft < 0
-                Card(
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .livelyCardSurface(shape = RoundedCornerShape(20.dp))
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -241,7 +240,6 @@ fun OffersScreen(
                         }
                     }
                 }
-            }
             item { Spacer(Modifier.height(76.dp)) }
         }
 
@@ -427,17 +425,13 @@ fun BenefitsScreen(
                 }
 
                 items(list, key = { it.id }) { ben ->
-                    Card(
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .livelyCardSurface(shape = RoundedCornerShape(20.dp))
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))
-                                .padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -478,7 +472,6 @@ fun BenefitsScreen(
                         }
                     }
                 }
-            }
             item { Spacer(Modifier.height(76.dp)) }
         }
 

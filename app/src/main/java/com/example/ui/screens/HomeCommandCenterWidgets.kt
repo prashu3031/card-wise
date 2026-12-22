@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -121,80 +122,121 @@ internal fun HomeCompactFinancialOverview(
         else -> EmeraldPrimary
     }
 
+    val heroGlassPalette = remember(palette, style.isDark) {
+        if (style.isDark) {
+            palette
+        } else {
+            palette.copy(
+                gradient = listOf(
+                    Color(0xEBFFFFFF),
+                    Color(0xC2CBE4FF),
+                    Color(0xD8DFF1FF)
+                ),
+                borderColors = listOf(
+                    Color.White,
+                    Color(0xE67DD3FC),
+                    Color(0xD993C5FD),
+                    Color(0xFAFFFFFF)
+                ),
+                innerSurface = Color(0xBDFFFFFF),
+                shadowColor = palette.accent.copy(alpha = 0.20f)
+            )
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .livelyCardSurface(
-                shape = RoundedCornerShape(22.dp),
-                borderWidth = 1.dp,
-                tier = GlassMaterialTier.FROSTED_GLASS
+            .livelyTintedGlassSurface(
+                palette = heroGlassPalette,
+                shape = RoundedCornerShape(24.dp),
+                borderWidth = 1.35.dp,
+                tier = GlassMaterialTier.ELEVATED_GLASS
             )
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .padding(16.dp)
             .testTag("home_credit_summary_panel"),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // 1. Outstanding Balance
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .clickable(onClick = onOpenCards)
                     .testTag("overview_outstanding_balance"),
-                verticalArrangement = Arrangement.spacedBy(1.dp)
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Text(
                     text = "Outstanding Balance",
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
-                    color = palette.subtleInk,
+                    color = heroGlassPalette.subtleInk,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 FinancialAnimatedText(
                     text = maskableMoney(health.totalBalance),
                     style = MaterialTheme.typography.headlineLarge.asFinancialAmount(
-                        fontSize = if (expanded) 31.sp else 28.sp
+                        fontSize = if (expanded) 32.sp else 29.sp
                     ),
-                    color = palette.ink,
+                    color = heroGlassPalette.ink,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = "Across all credit cards",
                     style = MaterialTheme.typography.labelSmall,
-                    color = palette.subtleInk.copy(alpha = 0.82f),
+                    color = heroGlassPalette.subtleInk.copy(alpha = 0.88f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            IconButton(
-                onClick = onTogglePrivacy,
+            Box(
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
-                    .testTag("toggle_privacy_balance")
+                    .clickable(onClick = onTogglePrivacy)
+                    .testTag("toggle_privacy_balance"),
+                contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = if (hideBalances) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                    contentDescription = if (hideBalances) "Show financial amounts" else "Hide financial amounts",
-                    tint = palette.subtleInk,
-                    modifier = Modifier.size(19.dp)
-                )
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .livelyInnerGlassSurface(
+                            shape = CircleShape,
+                            tintColor = heroGlassPalette.accent.copy(alpha = if (style.isDark) 0.24f else 0.14f),
+                            accentColor = heroGlassPalette.accent,
+                            tier = GlassMaterialTier.CLEAR_GLASS
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (hideBalances) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                        contentDescription = if (hideBalances) "Show financial amounts" else "Hide financial amounts",
+                        tint = heroGlassPalette.accent,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
             }
         }
 
-        HorizontalDivider(color = palette.ink.copy(alpha = 0.08f))
-
-        // 2. Credit Utilization
+        // 2. Credit Utilization nested glass well
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .livelyInnerGlassSurface(
+                    shape = RoundedCornerShape(16.dp),
+                    tintColor = heroGlassPalette.innerSurface,
+                    accentColor = utilTone,
+                    tier = GlassMaterialTier.FROSTED_GLASS
+                )
                 .clickable(onClick = onOpenCreditHealth)
+                .padding(horizontal = 12.dp, vertical = 10.dp)
                 .testTag("overview_credit_utilization"),
-            verticalArrangement = Arrangement.spacedBy(5.dp)
+            verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -204,26 +246,45 @@ internal fun HomeCompactFinancialOverview(
                 Text(
                     text = "Credit Utilization",
                     style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Medium,
-                    color = palette.subtleInk,
+                    fontWeight = FontWeight.SemiBold,
+                    color = heroGlassPalette.ink.copy(alpha = 0.84f),
                     maxLines = 1
                 )
-                Text(
-                    text = "${"%.1f".format(utilPct)}%",
-                    style = MaterialTheme.typography.labelMedium.asFinancialAmount(),
-                    color = utilTone,
-                    maxLines = 1
-                )
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(utilTone.copy(alpha = if (style.isDark) 0.24f else 0.14f))
+                        .border(0.8.dp, utilTone.copy(alpha = 0.34f), RoundedCornerShape(50))
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "${"%.1f".format(utilPct)}%",
+                        style = MaterialTheme.typography.labelSmall.asFinancialAmount(),
+                        color = utilTone,
+                        maxLines = 1
+                    )
+                }
             }
-            LinearProgressIndicator(
-                progress = { animatedUtil },
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(5.dp)
-                    .clip(RoundedCornerShape(50)),
-                color = utilTone,
-                trackColor = palette.ink.copy(alpha = 0.12f)
-            )
+                    .height(7.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(heroGlassPalette.ink.copy(alpha = if (style.isDark) 0.22f else 0.10f))
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(animatedUtil.coerceIn(0f, 1f))
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(50))
+                        .background(
+                            Brush.horizontalGradient(
+                                colors = listOf(utilTone.copy(alpha = 0.85f), utilTone)
+                            )
+                        )
+                )
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -232,7 +293,7 @@ internal fun HomeCompactFinancialOverview(
                 Text(
                     text = "${maskableMoney(health.totalBalance)} used",
                     style = MaterialTheme.typography.labelSmall.asFinancialAmount(),
-                    color = palette.subtleInk,
+                    color = heroGlassPalette.subtleInk,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.testTag("overview_utilized_amount")
@@ -240,7 +301,7 @@ internal fun HomeCompactFinancialOverview(
                 Text(
                     text = "${maskableMoney(health.totalLimit)} limit",
                     style = MaterialTheme.typography.labelSmall.asFinancialAmount(),
-                    color = palette.subtleInk,
+                    color = heroGlassPalette.subtleInk,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.testTag("overview_total_limit")

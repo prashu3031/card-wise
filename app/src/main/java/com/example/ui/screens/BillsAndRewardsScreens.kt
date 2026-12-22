@@ -61,10 +61,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -84,6 +87,7 @@ import com.example.ui.theme.AmberBright
 import com.example.ui.theme.AnimatedModalBody
 import com.example.ui.theme.CobaltSecondary
 import com.example.ui.theme.CrimsonError
+import com.example.ui.theme.DisplayFontFamily
 import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.FinancialAnimatedText
 import com.example.ui.theme.GlassMaterialTier
@@ -94,6 +98,14 @@ import com.example.ui.theme.livelyCardSurface
 import com.example.ui.theme.livelyInnerGlassSurface
 import com.example.ui.theme.livelyTintedGlassSurface
 import com.example.viewmodel.CardWiseUiState
+
+private fun formatBillCardTitle(bankName: String, cardName: String): String {
+    val bank = bankName.trim()
+    val name = cardName.trim()
+    if (bank.isEmpty()) return name
+    if (name.isEmpty()) return bank
+    return if (name.startsWith(bank, ignoreCase = true)) name else "$bank $name"
+}
 
 @Composable
 fun BillsScreen(
@@ -150,7 +162,7 @@ fun BillsScreen(
                     modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max)
                 ) {
                     KpiMetricTile(
-                        title = "Clear All Statements",
+                        title = "Unpaid Balance",
                         value = CardWiseEngine.formatMoney(totalClearAll, prefCurrency),
                         subtitle = "Unpaid cycle total",
                         icon = Icons.Default.Payments,
@@ -182,7 +194,7 @@ fun BillsScreen(
                         modifier = Modifier.weight(1f).fillMaxHeight()
                     )
                     KpiMetricTile(
-                        title = "Total Statement Bal",
+                        title = "Statement Total",
                         value = CardWiseEngine.formatMoney(totalStatement, prefCurrency),
                         subtitle = "${cards.count { it.paymentStatus == "PAID" }} paid",
                         icon = Icons.Default.CheckCircle,
@@ -194,37 +206,93 @@ fun BillsScreen(
             }
         }
 
-        // Monthly Payment Calendar Strip (Days 1..31 with due date highlights)
+        // Monthly Payment Calendar Strip (Days 1..31 with compact symmetrical Liquid Glass cells)
         item {
             val calPalette = style.upcomingPaymentsWidget
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .livelyTintedGlassSurface(palette = calPalette, shape = RoundedCornerShape(22.dp))
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .livelyTintedGlassSurface(
+                        palette = calPalette,
+                        shape = RoundedCornerShape(22.dp),
+                        borderWidth = 1.2.dp,
+                        tier = GlassMaterialTier.FROSTED_GLASS
+                    )
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Default.CalendarMonth, contentDescription = null, tint = calPalette.accent)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .livelyInnerGlassSurface(
+                                    shape = RoundedCornerShape(9.dp),
+                                    tintColor = calPalette.accent.copy(alpha = if (style.isDark) 0.22f else 0.14f),
+                                    accentColor = calPalette.accent,
+                                    tier = GlassMaterialTier.CLEAR_GLASS
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Default.CalendarMonth,
+                                contentDescription = null,
+                                tint = calPalette.accent,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
                         Text(
-                            "Monthly Payment Calendar",
+                            text = "Monthly Payment Calendar",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
-                            color = calPalette.ink
+                            color = calPalette.ink,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
-                    TextButton(onClick = onGenerateReminders, modifier = Modifier.minimumInteractiveComponentSize()) {
-                        Text("Sync Reminders")
+                    Box(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clickable(onClick = onGenerateReminders),
+                        contentAlignment = Alignment.CenterEnd
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .height(28.dp)
+                                .livelyInnerGlassSurface(
+                                    shape = RoundedCornerShape(50),
+                                    tintColor = calPalette.accent.copy(alpha = if (style.isDark) 0.22f else 0.12f),
+                                    accentColor = calPalette.accent,
+                                    tier = GlassMaterialTier.CLEAR_GLASS
+                                )
+                                .padding(horizontal = 11.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "Sync",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = calPalette.accent,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
                     }
                 }
 
                 val dueDayMap = remember(cards) { cards.groupBy { it.paymentDueDay } }
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    contentPadding = PaddingValues(vertical = 2.dp)
+                ) {
                     items((1..31).toList()) { day ->
                         val dueCards = dueDayMap[day].orEmpty()
                         val hasOverdue = dueCards.any { it.paymentStatus == "OVERDUE" }
@@ -236,33 +304,48 @@ fun BillsScreen(
                         }
                         Column(
                             modifier = Modifier
-                                .width(44.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(
-                                    if (hasDue) badgeColor.copy(alpha = 0.16f)
-                                    else calPalette.innerSurface
-                                )
-                                .border(
-                                    1.dp,
-                                    if (hasDue) badgeColor else Color.Transparent,
-                                    RoundedCornerShape(12.dp)
-                                )
-                                .padding(vertical = 8.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
+                                .width(36.dp)
+                                .height(42.dp)
+                                .livelyInnerGlassSurface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    tintColor = if (hasDue) {
+                                        badgeColor.copy(alpha = if (style.isDark) 0.24f else 0.16f)
+                                    } else {
+                                        calPalette.innerSurface
+                                    },
+                                    accentColor = if (hasDue) badgeColor else calPalette.accent,
+                                    tier = GlassMaterialTier.CLEAR_GLASS
+                                ),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
                         ) {
                             Text(
                                 text = "$day",
-                                fontFamily = MonoFontFamily,
-                                fontWeight = if (hasDue) FontWeight.Bold else FontWeight.Normal,
-                                color = if (hasDue) badgeColor else calPalette.subtleInk
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = DisplayFontFamily,
+                                    fontSize = 12.sp,
+                                    lineHeight = 13.sp,
+                                    letterSpacing = 0.sp,
+                                    fontWeight = if (hasDue) FontWeight.Bold else FontWeight.Medium,
+                                    fontFeatureSettings = "tnum",
+                                    platformStyle = PlatformTextStyle(includeFontPadding = false)
+                                ),
+                                textAlign = TextAlign.Center,
+                                color = if (hasDue) badgeColor else calPalette.ink.copy(alpha = 0.78f),
+                                maxLines = 1
                             )
-                            if (hasDue) {
-                                Spacer(Modifier.height(3.dp))
-                                Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(badgeColor))
-                            }
+                            Spacer(Modifier.height(3.dp))
+                            Box(
+                                modifier = Modifier
+                                    .size(5.dp)
+                                    .clip(CircleShape)
+                                    .background(if (hasDue) badgeColor else Color.Transparent)
+                            )
                         }
                     }
                 }
+
+                Spacer(Modifier.height(6.dp))
 
                 Text(
                     text = "Manual payment tracking only — CardWise never initiates bank transfers automatically.",
@@ -274,6 +357,7 @@ fun BillsScreen(
 
         // Phone Payment Alerts status & quick test
         item {
+            val alertsPalette = if (hasNotificationPermission) style.totalLimitWidget else style.upcomingPaymentsWidget
             val statusSubtitle = when {
                 !hasNotificationPermission ->
                     "Allow notifications for 9:00 AM alerts (${portfolio.profile.reminderDaysCsv} days before due)."
@@ -287,7 +371,12 @@ fun BillsScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .livelyCardSurface(shape = RoundedCornerShape(20.dp))
+                        .livelyTintedGlassSurface(
+                            palette = alertsPalette,
+                            shape = RoundedCornerShape(22.dp),
+                            borderWidth = 1.2.dp,
+                            tier = GlassMaterialTier.FROSTED_GLASS
+                        )
                         .padding(horizontal = 14.dp, vertical = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
@@ -299,10 +388,12 @@ fun BillsScreen(
                         Box(
                             modifier = Modifier
                                 .size(38.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(
-                                    (if (hasNotificationPermission) EmeraldPrimary else AmberBright)
-                                        .copy(alpha = if (style.isDark) 0.22f else 0.14f)
+                                .livelyInnerGlassSurface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    tintColor = (if (hasNotificationPermission) EmeraldPrimary else AmberBright)
+                                        .copy(alpha = if (style.isDark) 0.24f else 0.16f),
+                                    accentColor = if (hasNotificationPermission) EmeraldPrimary else AmberBright,
+                                    tier = GlassMaterialTier.CLEAR_GLASS
                                 ),
                             contentAlignment = Alignment.Center
                         ) {
@@ -326,6 +417,7 @@ fun BillsScreen(
                                     text = "Phone Payment Alerts",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
+                                    color = alertsPalette.ink,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f, fill = false)
@@ -339,56 +431,73 @@ fun BillsScreen(
                             Text(
                                 text = statusSubtitle,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = alertsPalette.subtleInk
                             )
                         }
                         if (!stackAction) {
-                            if (!hasNotificationPermission) {
-                                Button(
-                                    onClick = onEnableNotifications,
-                                    shape = RoundedCornerShape(14.dp),
+                            val btnAccent = if (hasNotificationPermission) alertsPalette.accent else MaterialTheme.colorScheme.primary
+                            Box(
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clickable(onClick = if (hasNotificationPermission) onSendTestNotification else onEnableNotifications)
+                                    .testTag(if (hasNotificationPermission) "bills_test_alert_button" else "bills_enable_alerts_button"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Box(
                                     modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .testTag("bills_enable_alerts_button")
+                                        .height(38.dp)
+                                        .livelyInnerGlassSurface(
+                                            shape = RoundedCornerShape(12.dp),
+                                            tintColor = btnAccent.copy(alpha = if (style.isDark) 0.24f else 0.14f),
+                                            accentColor = btnAccent,
+                                            tier = GlassMaterialTier.CLEAR_GLASS
+                                        )
+                                        .padding(horizontal = 14.dp),
+                                    contentAlignment = Alignment.Center
                                 ) {
-                                    Text("Enable", maxLines = 1, softWrap = false)
-                                }
-                            } else {
-                                OutlinedButton(
-                                    onClick = onSendTestNotification,
-                                    shape = RoundedCornerShape(14.dp),
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .testTag("bills_test_alert_button")
-                                ) {
-                                    Text("Test Alert", maxLines = 1, softWrap = false)
+                                    Text(
+                                        text = if (hasNotificationPermission) "Test Alert" else "Enable",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = btnAccent,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
                                 }
                             }
                         }
                     }
 
                     if (stackAction) {
-                        if (!hasNotificationPermission) {
-                            Button(
-                                onClick = onEnableNotifications,
-                                shape = RoundedCornerShape(14.dp),
+                        val btnAccent = if (hasNotificationPermission) alertsPalette.accent else MaterialTheme.colorScheme.primary
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .minimumInteractiveComponentSize()
+                                .clickable(onClick = if (hasNotificationPermission) onSendTestNotification else onEnableNotifications)
+                                .testTag(if (hasNotificationPermission) "bills_test_alert_button" else "bills_enable_alerts_button"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .minimumInteractiveComponentSize()
-                                    .testTag("bills_enable_alerts_button")
+                                    .height(40.dp)
+                                    .livelyInnerGlassSurface(
+                                        shape = RoundedCornerShape(13.dp),
+                                        tintColor = btnAccent.copy(alpha = if (style.isDark) 0.24f else 0.15f),
+                                        accentColor = btnAccent,
+                                        tier = GlassMaterialTier.CLEAR_GLASS
+                                    ),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Text("Enable Alerts", maxLines = 1, softWrap = false)
-                            }
-                        } else {
-                            OutlinedButton(
-                                onClick = onSendTestNotification,
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .minimumInteractiveComponentSize()
-                                    .testTag("bills_test_alert_button")
-                            ) {
-                                Text("Test Alert", maxLines = 1, softWrap = false)
+                                Text(
+                                    text = if (hasNotificationPermission) "Test Alert" else "Enable Alerts",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = btnAccent,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
                             }
                         }
                     }
@@ -396,27 +505,45 @@ fun BillsScreen(
             }
         }
 
-        // Status filter pills
+        // Status filter pills (compact Liquid Glass)
         item {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(listOf("ALL", "OVERDUE", "DUE_SOON", "PENDING", "PARTIALLY_PAID", "PAID")) { status ->
                     CardWiseFilterPill(
                         label = status.replace("_", " "),
                         selected = statusFilter == status,
-                        onClick = { statusFilter = status }
+                        onClick = { statusFilter = status },
+                        compact = true
                     )
                 }
             }
         }
 
-        // Card Bill Items
+        // Card Bill Items (Rewards Snapshot-style tinted Liquid Glass + inner metric wells)
         items(filteredCards, key = { it.id }) { card ->
+            val cardPalette = when (card.paymentStatus) {
+                "PAID" -> style.totalLimitWidget
+                "OVERDUE" -> style.rewardsWidget
+                "DUE_SOON" -> style.upcomingPaymentsWidget
+                "PARTIALLY_PAID" -> style.annualFeesWidget
+                else -> style.spendingWidget
+            }
+            val formattedDue = if (card.paymentDueDate.isNotBlank()) {
+                CountryCurrencyCatalog.formatDateForUser(card.paymentDueDate, profile.dateFormatPreference, profile.countryCode)
+            } else "Day ${card.paymentDueDay}"
+            val displayCardTitle = formatBillCardTitle(card.bankName, card.cardName)
+
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                 val twoColLayout = maxWidth < 420.dp
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .livelyCardSurface(shape = RoundedCornerShape(20.dp))
+                        .livelyTintedGlassSurface(
+                            palette = cardPalette,
+                            shape = RoundedCornerShape(22.dp),
+                            borderWidth = 1.2.dp,
+                            tier = GlassMaterialTier.FROSTED_GLASS
+                        )
                         .padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
@@ -425,21 +552,19 @@ fun BillsScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
-                                text = "${card.bankName} ${card.cardName}",
+                                text = displayCardTitle,
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
+                                color = cardPalette.ink,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            val formattedDue = if (card.paymentDueDate.isNotBlank()) {
-                                CountryCurrencyCatalog.formatDateForUser(card.paymentDueDate, profile.dateFormatPreference, profile.countryCode)
-                            } else "Day ${card.paymentDueDay}"
                             Text(
                                 text = "•••• ${card.lastFourDigits} • Due $formattedDue (${card.currency})",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = cardPalette.subtleInk,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -452,138 +577,113 @@ fun BillsScreen(
                     }
 
                     if (twoColLayout) {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "Statement Bal",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = CardWiseEngine.formatMoney(card.statementBalance, card.currency),
-                                        style = MaterialTheme.typography.titleSmall.asFinancialAmount(),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.testTag("bill_statement_bal_${card.id}")
-                                    )
-                                }
-                                Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-                                    Text(
-                                        text = "Min Due",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = CardWiseEngine.formatMoney(card.minimumPaymentDue, card.currency),
-                                        style = MaterialTheme.typography.bodyMedium.asFinancialAmount(fontWeight = FontWeight.Medium),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.testTag("bill_min_due_${card.id}")
-                                    )
-                                }
+                                BillMetricGlassCell(
+                                    label = "Statement Bal",
+                                    value = CardWiseEngine.formatMoney(card.statementBalance, card.currency),
+                                    ink = cardPalette.ink,
+                                    subtleInk = cardPalette.subtleInk,
+                                    tint = cardPalette.innerSurface,
+                                    accent = cardPalette.accent,
+                                    emphasized = true,
+                                    valueModifier = Modifier.testTag("bill_statement_bal_${card.id}"),
+                                    modifier = Modifier.weight(1f).fillMaxHeight()
+                                )
+                                BillMetricGlassCell(
+                                    label = "Min Due",
+                                    value = CardWiseEngine.formatMoney(card.minimumPaymentDue, card.currency),
+                                    ink = cardPalette.ink,
+                                    subtleInk = cardPalette.subtleInk,
+                                    tint = cardPalette.innerSurface,
+                                    accent = cardPalette.accent,
+                                    valueModifier = Modifier.testTag("bill_min_due_${card.id}"),
+                                    modifier = Modifier.weight(1f).fillMaxHeight()
+                                )
                             }
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "Last Paid",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = if (card.lastPaymentAmount > 0) CardWiseEngine.formatMoney(card.lastPaymentAmount, card.currency) else "—",
-                                        style = MaterialTheme.typography.bodyMedium.asFinancialAmount(fontWeight = FontWeight.Medium),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.testTag("bill_last_paid_${card.id}")
-                                    )
-                                }
-                                Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-                                    Text(
-                                        text = "Due Date",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = card.paymentDueDate.ifBlank { "Day ${card.paymentDueDay}" },
-                                        style = MaterialTheme.typography.bodyMedium.asFinancialAmount(fontWeight = FontWeight.Medium),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
+                                BillMetricGlassCell(
+                                    label = "Last Paid",
+                                    value = if (card.lastPaymentAmount > 0) CardWiseEngine.formatMoney(card.lastPaymentAmount, card.currency) else "—",
+                                    ink = cardPalette.ink,
+                                    subtleInk = cardPalette.subtleInk,
+                                    tint = cardPalette.innerSurface,
+                                    accent = cardPalette.accent,
+                                    valueModifier = Modifier.testTag("bill_last_paid_${card.id}"),
+                                    modifier = Modifier.weight(1f).fillMaxHeight()
+                                )
+                                BillMetricGlassCell(
+                                    label = "Due Date",
+                                    value = formattedDue,
+                                    ink = cardPalette.ink,
+                                    subtleInk = cardPalette.subtleInk,
+                                    tint = cardPalette.innerSurface,
+                                    accent = cardPalette.accent,
+                                    modifier = Modifier.weight(1f).fillMaxHeight()
+                                )
                             }
                         }
-                        Button(
+                        GlassRecordPaymentButton(
+                            accent = cardPalette.accent,
+                            secondaryAccent = cardPalette.secondaryAccent,
                             onClick = { paymentDialogCard = card },
-                            shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .minimumInteractiveComponentSize()
                                 .testTag("record_payment_${card.id}")
-                        ) {
-                            Text("Record Payment", maxLines = 1, softWrap = false)
-                        }
+                        )
                     } else {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("Statement Bal", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(
-                                    CardWiseEngine.formatMoney(card.statementBalance, card.currency),
-                                    style = MaterialTheme.typography.titleSmall.asFinancialAmount(),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.testTag("bill_statement_bal_${card.id}")
-                                )
-                            }
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("Min Due", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(
-                                    CardWiseEngine.formatMoney(card.minimumPaymentDue, card.currency),
-                                    style = MaterialTheme.typography.bodyMedium.asFinancialAmount(fontWeight = FontWeight.Medium),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.testTag("bill_min_due_${card.id}")
-                                )
-                            }
-                            Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-                                Text("Last Paid", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(
-                                    if (card.lastPaymentAmount > 0) CardWiseEngine.formatMoney(card.lastPaymentAmount, card.currency) else "—",
-                                    style = MaterialTheme.typography.bodyMedium.asFinancialAmount(fontWeight = FontWeight.Medium),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.testTag("bill_last_paid_${card.id}")
-                                )
-                            }
+                            BillMetricGlassCell(
+                                label = "Statement Bal",
+                                value = CardWiseEngine.formatMoney(card.statementBalance, card.currency),
+                                ink = cardPalette.ink,
+                                subtleInk = cardPalette.subtleInk,
+                                tint = cardPalette.innerSurface,
+                                accent = cardPalette.accent,
+                                emphasized = true,
+                                valueModifier = Modifier.testTag("bill_statement_bal_${card.id}"),
+                                modifier = Modifier.weight(1f).fillMaxHeight()
+                            )
+                            BillMetricGlassCell(
+                                label = "Min Due",
+                                value = CardWiseEngine.formatMoney(card.minimumPaymentDue, card.currency),
+                                ink = cardPalette.ink,
+                                subtleInk = cardPalette.subtleInk,
+                                tint = cardPalette.innerSurface,
+                                accent = cardPalette.accent,
+                                valueModifier = Modifier.testTag("bill_min_due_${card.id}"),
+                                modifier = Modifier.weight(1f).fillMaxHeight()
+                            )
+                            BillMetricGlassCell(
+                                label = "Last Paid",
+                                value = if (card.lastPaymentAmount > 0) CardWiseEngine.formatMoney(card.lastPaymentAmount, card.currency) else "—",
+                                ink = cardPalette.ink,
+                                subtleInk = cardPalette.subtleInk,
+                                tint = cardPalette.innerSurface,
+                                accent = cardPalette.accent,
+                                valueModifier = Modifier.testTag("bill_last_paid_${card.id}"),
+                                modifier = Modifier.weight(1f).fillMaxHeight()
+                            )
                         }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.End
                         ) {
-                            Button(
+                            GlassRecordPaymentButton(
+                                accent = cardPalette.accent,
+                                secondaryAccent = cardPalette.secondaryAccent,
                                 onClick = { paymentDialogCard = card },
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier.minimumInteractiveComponentSize().testTag("record_payment_${card.id}")
-                            ) {
-                                Text("Record Payment", maxLines = 1, softWrap = false)
-                            }
+                                modifier = Modifier.testTag("record_payment_${card.id}")
+                            )
                         }
                     }
                 }
@@ -602,13 +702,17 @@ fun BillsScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .livelyCardSurface(shape = RoundedCornerShape(16.dp))
+                    .livelyCardSurface(shape = RoundedCornerShape(18.dp))
                     .padding(12.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("${pay.bankName} ${pay.cardName}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        text = formatBillCardTitle(pay.bankName, pay.cardName),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
                     Text(
                         "${pay.paymentDate} • ${pay.paymentType} • Ref: ${pay.confirmationRef.ifBlank { "Manual" }}",
                         style = MaterialTheme.typography.bodySmall,
@@ -635,6 +739,98 @@ fun BillsScreen(
             }
         )
     }
+    }
+}
+
+@Composable
+private fun BillMetricGlassCell(
+    label: String,
+    value: String,
+    ink: Color,
+    subtleInk: Color,
+    tint: Color,
+    accent: Color,
+    modifier: Modifier = Modifier,
+    emphasized: Boolean = false,
+    valueModifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .livelyInnerGlassSurface(
+                shape = RoundedCornerShape(14.dp),
+                tintColor = tint,
+                accentColor = accent,
+                tier = GlassMaterialTier.CLEAR_GLASS
+            )
+            .padding(horizontal = 11.dp, vertical = 9.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = subtleInk,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = value,
+            style = if (emphasized) {
+                MaterialTheme.typography.titleSmall.asFinancialAmount()
+            } else {
+                MaterialTheme.typography.bodyMedium.asFinancialAmount(fontWeight = FontWeight.SemiBold)
+            },
+            color = ink,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = valueModifier
+        )
+    }
+}
+
+@Composable
+private fun GlassRecordPaymentButton(
+    accent: Color,
+    secondaryAccent: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val shape = RoundedCornerShape(14.dp)
+    Box(
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .height(44.dp)
+            .clip(shape)
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(
+                        accent.copy(alpha = 0.88f),
+                        secondaryAccent.copy(alpha = 0.84f)
+                    )
+                )
+            )
+            .border(
+                width = 1.dp,
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = 0.72f),
+                        Color.White.copy(alpha = 0.24f),
+                        Color.White.copy(alpha = 0.50f)
+                    )
+                ),
+                shape = shape
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 18.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = "Record Payment",
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = Color.White,
+            maxLines = 1,
+            softWrap = false
+        )
     }
 }
 

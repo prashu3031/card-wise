@@ -408,84 +408,77 @@ fun HomeSpendingCard(
                 borderWidth = 1.25.dp,
                 tier = GlassMaterialTier.FROSTED_GLASS
             )
-            .padding(16.dp)
+            .padding(horizontal = 15.dp, vertical = 14.dp)
             .testTag("home_spending_card"),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(0.dp)
     ) {
-        // Header + View all affordance
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onOpenDetails),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Spending Overview",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = palette.ink
-                )
-                Text(
-                    text = "${trend.periodRangeLabel} • Tap chart point to inspect",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = palette.subtleInk
-                )
-            }
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = palette.accent.copy(alpha = 0.16f)
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Text(
-                        text = actionLabel,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = palette.accent
-                    )
-                    Icon(
-                        imageVector = Icons.Default.ArrowOutward,
-                        contentDescription = "View spending transactions",
-                        tint = palette.accent,
-                        modifier = Modifier.size(15.dp)
-                    )
-                }
-            }
-        }
-
-        // Amount + Prior-period % delta badge
+        // Row 1: Title + clean period range (zero extra touch-target void)
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            FinancialAnimatedText(
-                text = maskableMoney(trend.netSpend),
-                style = MaterialTheme.typography.headlineMedium.asFinancialAmount(fontSize = 26.sp),
+            Text(
+                text = "Spending Overview",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
                 color = palette.ink,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
+            Text(
+                text = trend.periodRangeLabel,
+                style = MaterialTheme.typography.labelSmall,
+                color = palette.subtleInk,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
 
-            val badgeBg = when {
-                delta == null -> palette.ink.copy(alpha = 0.08f)
-                deltaPositive -> CrimsonError.copy(alpha = 0.15f)
-                else -> EmeraldPrimary.copy(alpha = 0.18f)
-            }
-            val badgeInk = when {
-                delta == null -> palette.subtleInk
-                deltaPositive -> CrimsonError
-                else -> EmeraldPrimary
-            }
-            Surface(shape = RoundedCornerShape(50), color = badgeBg) {
+        Spacer(Modifier.height(2.dp))
+
+        // Row 2: Prominent total spend amount
+        FinancialAnimatedText(
+            text = maskableMoney(trend.netSpend),
+            style = MaterialTheme.typography.headlineMedium.asFinancialAmount(fontSize = 26.sp),
+            color = palette.ink,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+
+        // Tightly couple the two pill rows so 48dp touch-target padding doesn't create an oversized visual gap
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy((-8).dp)
+        ) {
+            // Row 3: Prior-period delta pill & View Details pill on a single crisp line
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val badgeTint = when {
+                    delta == null -> palette.ink.copy(alpha = 0.08f)
+                    deltaPositive -> CrimsonError.copy(alpha = if (style.isDark) 0.24f else 0.14f)
+                    else -> EmeraldPrimary.copy(alpha = if (style.isDark) 0.24f else 0.15f)
+                }
+                val badgeInk = when {
+                    delta == null -> palette.subtleInk
+                    deltaPositive -> CrimsonError
+                    else -> EmeraldPrimary
+                }
                 Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    modifier = Modifier
+                        .height(28.dp)
+                        .livelyInnerGlassSurface(
+                            shape = RoundedCornerShape(50),
+                            tintColor = badgeTint,
+                            accentColor = if (delta == null) palette.accent else badgeInk,
+                            tier = GlassMaterialTier.CLEAR_GLASS
+                        )
+                        .padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
@@ -494,7 +487,7 @@ fun HomeSpendingCard(
                             imageVector = if (deltaPositive) Icons.AutoMirrored.Filled.TrendingUp else Icons.AutoMirrored.Filled.TrendingDown,
                             contentDescription = null,
                             tint = badgeInk,
-                            modifier = Modifier.size(14.dp)
+                            modifier = Modifier.size(13.dp)
                         )
                     }
                     Text(
@@ -504,40 +497,97 @@ fun HomeSpendingCard(
                             "No prior data"
                         },
                         style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.SemiBold,
                         color = badgeInk,
                         maxLines = 1,
                         softWrap = false
                     )
                 }
+
+                Box(
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .clickable(onClick = onOpenDetails),
+                    contentAlignment = Alignment.CenterEnd
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .height(28.dp)
+                            .livelyInnerGlassSurface(
+                                shape = RoundedCornerShape(50),
+                                tintColor = palette.accent.copy(alpha = if (style.isDark) 0.22f else 0.13f),
+                                accentColor = palette.accent,
+                                tier = GlassMaterialTier.CLEAR_GLASS
+                            )
+                            .padding(horizontal = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = actionLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = palette.accent,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                        Icon(
+                            imageVector = Icons.Default.ArrowOutward,
+                            contentDescription = "View spending transactions",
+                            tint = palette.accent,
+                            modifier = Modifier.size(13.dp)
+                        )
+                    }
+                }
+            }
+
+            // Period Filter Glass Pills
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                SpendingPeriodFilter.entries.forEach { period ->
+                    val selected = period == selectedPeriod
+                    Box(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clickable { onSelectPeriod(period) }
+                            .testTag("spending_filter_${period.name.lowercase()}"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .height(31.dp)
+                                .livelyInnerGlassSurface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    tintColor = if (selected) {
+                                        palette.accent.copy(alpha = if (style.isDark) 0.28f else 0.16f)
+                                    } else {
+                                        palette.innerSurface
+                                    },
+                                    accentColor = palette.accent,
+                                    tier = if (selected) GlassMaterialTier.FROSTED_GLASS else GlassMaterialTier.CLEAR_GLASS
+                                )
+                                .padding(horizontal = 12.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = period.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (selected) palette.accent else palette.ink,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+                }
             }
         }
 
-        // Period Filter Chips
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            SpendingPeriodFilter.entries.forEach { period ->
-                val selected = period == selectedPeriod
-                FilterChip(
-                    selected = selected,
-                    onClick = { onSelectPeriod(period) },
-                    label = {
-                        Text(
-                            text = period.label,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                        )
-                    },
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("spending_filter_${period.name.lowercase()}")
-                )
-            }
-        }
+        Spacer(Modifier.height(2.dp))
 
         // Interactive Animated Canvas Line Chart with Tap Tooltip
         Column(
@@ -714,6 +764,8 @@ fun HomeSpendingCard(
                 }
             }
         }
+
+        Spacer(Modifier.height(10.dp))
 
         // Total Transactions + Average Transaction Amount
         Row(
@@ -1289,19 +1341,47 @@ fun BestCardQuickPickerSection(
                 .testTag("best_card_quick_picker"),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            val pickerStyle = LocalCardWiseVisualStyle.current
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 categories.forEach { (key, label) ->
-                    FilterChip(
-                        selected = key == selectedCategoryKey,
-                        onClick = { onSelectCategory(key) },
-                        label = { Text(label, style = MaterialTheme.typography.labelMedium) },
-                        modifier = Modifier.minimumInteractiveComponentSize()
-                    )
+                    val isSel = key == selectedCategoryKey
+                    Box(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clickable { onSelectCategory(key) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .height(32.dp)
+                                .livelyInnerGlassSurface(
+                                    shape = RoundedCornerShape(11.dp),
+                                    tintColor = if (isSel) {
+                                        MaterialTheme.colorScheme.primary.copy(alpha = if (pickerStyle.isDark) 0.28f else 0.16f)
+                                    } else {
+                                        pickerStyle.heroInnerPillBg
+                                    },
+                                    accentColor = MaterialTheme.colorScheme.primary,
+                                    tier = if (isSel) GlassMaterialTier.FROSTED_GLASS else GlassMaterialTier.CLEAR_GLASS
+                                )
+                                .padding(horizontal = 12.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
+                                color = if (isSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
                 }
             }
 

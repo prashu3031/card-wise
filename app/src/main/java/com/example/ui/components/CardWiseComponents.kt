@@ -469,10 +469,11 @@ fun CardWiseFilterPill(
     modifier: Modifier = Modifier,
     leadingIcon: ImageVector? = null,
     trailingIcon: ImageVector? = null,
-    badgeCount: Int = 0
+    badgeCount: Int = 0,
+    compact: Boolean = false
 ) {
     val style = LocalCardWiseVisualStyle.current
-    val pillShape = RoundedCornerShape(14.dp)
+    val pillShape = RoundedCornerShape(if (compact) 11.dp else 14.dp)
     val defaultBg = when {
         style.isLiquidGlass && style.isDark -> Color(0xBF1E2633)
         style.isLiquidGlass -> Color.White.copy(alpha = 0.68f)
@@ -488,44 +489,85 @@ fun CardWiseFilterPill(
     val inkColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
     val iconTint = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary
 
-    Surface(
-        shape = pillShape,
-        color = bgColor,
+    Box(
         modifier = modifier
             .minimumInteractiveComponentSize()
-            .border(1.dp, borderColor, pillShape)
-            .clip(pillShape)
-            .clickable(onClick = onClick)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
+        val pillSurfaceMod = if (style.isAppleLiquidGlass) {
+            Modifier
+                .then(if (compact) Modifier.height(34.dp) else Modifier)
+                .livelyInnerGlassSurface(
+                    shape = pillShape,
+                    tintColor = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (style.isDark) 0.72f else 0.78f) else null,
+                    accentColor = if (selected) MaterialTheme.colorScheme.primary else style.availableCreditWidget.accent,
+                    tier = if (selected) GlassMaterialTier.FROSTED_GLASS else GlassMaterialTier.CLEAR_GLASS
+                )
+        } else {
+            Modifier
+                .then(if (compact) Modifier.height(34.dp) else Modifier)
+                .border(1.dp, borderColor, pillShape)
+                .clip(pillShape)
+                .background(bgColor)
+        }
+        Box(
+            modifier = pillSurfaceMod,
+            contentAlignment = Alignment.Center
         ) {
-            if (leadingIcon != null) {
-                Icon(
-                    imageVector = leadingIcon,
-                    contentDescription = null,
-                    tint = iconTint,
-                    modifier = Modifier.size(16.dp)
+            Row(
+                modifier = Modifier.padding(
+                    horizontal = if (compact) 8.dp else 12.dp,
+                    vertical = if (compact) 0.dp else 10.dp
+                ),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 6.dp, Alignment.CenterHorizontally)
+            ) {
+                if (leadingIcon != null) {
+                    Icon(
+                        imageVector = leadingIcon,
+                        contentDescription = null,
+                        tint = iconTint,
+                        modifier = Modifier.size(if (compact) 14.dp else 16.dp)
+                    )
+                }
+                Text(
+                    text = if (badgeCount > 0 && !compact) "$label ($badgeCount)" else label,
+                    style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                    color = inkColor,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
                 )
-            }
-            Text(
-                text = if (badgeCount > 0) "$label ($badgeCount)" else label,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                color = inkColor,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis
-            )
-            if (trailingIcon != null) {
-                Icon(
-                    imageVector = trailingIcon,
-                    contentDescription = null,
-                    tint = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(16.dp)
-                )
+                if (badgeCount > 0 && compact) {
+                    Box(
+                        modifier = Modifier
+                            .size(15.dp)
+                            .clip(androidx.compose.foundation.shape.CircleShape)
+                            .background(MaterialTheme.colorScheme.primary),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = badgeCount.coerceAtMost(9).toString(),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = androidx.compose.ui.unit.TextUnit(9.5f, androidx.compose.ui.unit.TextUnitType.Sp),
+                                lineHeight = androidx.compose.ui.unit.TextUnit(10f, androidx.compose.ui.unit.TextUnitType.Sp)
+                            ),
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            maxLines = 1
+                        )
+                    }
+                }
+                if (trailingIcon != null) {
+                    Icon(
+                        imageVector = trailingIcon,
+                        contentDescription = null,
+                        tint = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(if (compact) 14.dp else 16.dp)
+                    )
+                }
             }
         }
     }
@@ -538,10 +580,11 @@ fun CardWiseFilterDropdownPill(
     leadingIcon: ImageVector,
     contentDescription: String,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    compact: Boolean = false
 ) {
     val style = LocalCardWiseVisualStyle.current
-    val pillShape = RoundedCornerShape(14.dp)
+    val pillShape = RoundedCornerShape(if (compact) 11.dp else 14.dp)
     val defaultBg = when {
         style.isLiquidGlass && style.isDark -> Color(0xBF1E2633)
         style.isLiquidGlass -> Color.White.copy(alpha = 0.68f)
@@ -552,48 +595,71 @@ fun CardWiseFilterDropdownPill(
         style.isLiquidGlass -> Color.White.copy(alpha = 0.82f)
         else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.60f)
     }
-    Surface(
-        shape = pillShape,
-        color = if (active) MaterialTheme.colorScheme.primaryContainer else defaultBg,
+    Box(
         modifier = modifier
             .minimumInteractiveComponentSize()
-            .border(
-                1.dp,
-                if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else defaultBorder,
-                pillShape
-            )
-            .clip(pillShape)
-            .clickable(onClick = onClick)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
     ) {
-        Row(
-            modifier = Modifier
+        val dropdownMod = if (style.isAppleLiquidGlass) {
+            Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                .then(if (compact) Modifier.height(34.dp) else Modifier)
+                .livelyInnerGlassSurface(
+                    shape = pillShape,
+                    tintColor = if (active) MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (style.isDark) 0.72f else 0.78f) else null,
+                    accentColor = if (active) MaterialTheme.colorScheme.primary else style.availableCreditWidget.accent,
+                    tier = if (active) GlassMaterialTier.FROSTED_GLASS else GlassMaterialTier.CLEAR_GLASS
+                )
+        } else {
+            Modifier
+                .fillMaxWidth()
+                .then(if (compact) Modifier.height(34.dp) else Modifier)
+                .border(
+                    1.dp,
+                    if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else defaultBorder,
+                    pillShape
+                )
+                .clip(pillShape)
+                .background(if (active) MaterialTheme.colorScheme.primaryContainer else defaultBg)
+        }
+        Box(
+            modifier = dropdownMod,
+            contentAlignment = Alignment.Center
         ) {
-            Icon(
-                imageVector = leadingIcon,
-                contentDescription = null,
-                tint = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(16.dp)
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-            Icon(
-                imageVector = Icons.Default.KeyboardArrowDown,
-                contentDescription = contentDescription,
-                tint = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(16.dp)
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        horizontal = if (compact) 8.dp else 12.dp,
+                        vertical = if (compact) 0.dp else 10.dp
+                    ),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(if (compact) 3.dp else 6.dp)
+            ) {
+                Icon(
+                    imageVector = leadingIcon,
+                    contentDescription = null,
+                    tint = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(if (compact) 14.dp else 16.dp)
+                )
+                Text(
+                    text = label,
+                    style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Icon(
+                    imageVector = Icons.Default.KeyboardArrowDown,
+                    contentDescription = contentDescription,
+                    tint = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(if (compact) 14.dp else 16.dp)
+                )
+            }
         }
     }
 }
@@ -634,15 +700,15 @@ fun KpiMetricTile(
     val surfaceMod = if (widgetPalette != null) {
         modifier.livelyTintedGlassSurface(
             palette = widgetPalette,
-            shape = RoundedCornerShape(24.dp),
-            borderWidth = 1.25.dp,
-            tier = GlassMaterialTier.ELEVATED_GLASS
+            shape = RoundedCornerShape(22.dp),
+            borderWidth = 1.2.dp,
+            tier = GlassMaterialTier.FROSTED_GLASS
         )
     } else {
         modifier.livelyCardSurface(
-            shape = RoundedCornerShape(24.dp),
-            borderWidth = if (style.isLiquidGlass) 1.3.dp else 1.2.dp,
-            tier = GlassMaterialTier.ELEVATED_GLASS
+            shape = RoundedCornerShape(22.dp),
+            borderWidth = if (style.isLiquidGlass) 1.2.dp else 1.1.dp,
+            tier = GlassMaterialTier.FROSTED_GLASS
         )
     }
 
@@ -661,18 +727,19 @@ fun KpiMetricTile(
                     Modifier
                 }
             )
-            .padding(16.dp),
+            .padding(14.dp),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Medium,
                     color = titleInk,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

@@ -454,7 +454,8 @@ fun SlidingFilterChipStrip(
     selectedKey: String,
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier,
-    testTagPrefix: String = "sliding_filter"
+    testTagPrefix: String = "sliding_filter",
+    compact: Boolean = false
 ) {
     val style = LocalCardWiseVisualStyle.current
     val reducedMotion = rememberPrefersReducedMotion()
@@ -494,31 +495,34 @@ fun SlidingFilterChipStrip(
     }
     val indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = if (style.isDark) 0.28f else 0.18f)
     val indicatorBorder = MaterialTheme.colorScheme.primary.copy(alpha = if (style.isDark) 0.62f else 0.42f)
+    val pillHeight = if (compact) 30.dp else 36.dp
+    val outerShape = RoundedCornerShape(if (compact) 11.dp else 14.dp)
+    val innerShape = RoundedCornerShape(if (compact) 8.dp else 10.dp)
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .horizontalScroll(scrollState)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(outerShape)
             .background(containerBg)
-            .border(1.dp, containerBorder, RoundedCornerShape(14.dp))
-            .padding(4.dp)
+            .border(1.dp, containerBorder, outerShape)
+            .padding(if (compact) 3.dp else 4.dp)
     ) {
         if (animatedWidthDp > 0.dp) {
             Box(
                 modifier = Modifier
                     .offset(x = animatedOffsetDp)
                     .width(animatedWidthDp)
-                    .height(36.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .height(pillHeight)
+                    .clip(innerShape)
                     .background(indicatorColor)
-                    .border(1.dp, indicatorBorder, RoundedCornerShape(10.dp))
+                    .border(1.dp, indicatorBorder, innerShape)
                     .align(Alignment.CenterStart)
             )
         }
 
         Row(
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             options.forEach { (key, label) ->
@@ -535,16 +539,16 @@ fun SlidingFilterChipStrip(
                             itemWidthsPx[key] = coords.size.width.toFloat()
                         }
                         .minimumInteractiveComponentSize()
-                        .height(36.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .height(pillHeight)
+                        .clip(innerShape)
                         .clickable { onSelect(key) }
-                        .padding(horizontal = 12.dp)
+                        .padding(horizontal = if (compact) 10.dp else 12.dp)
                         .testTag("${testTagPrefix}_${key.lowercase()}"),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = label,
-                        style = MaterialTheme.typography.labelMedium,
+                        style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                         color = labelColor,
                         maxLines = 1,

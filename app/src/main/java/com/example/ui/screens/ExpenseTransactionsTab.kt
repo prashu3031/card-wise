@@ -38,6 +38,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -83,6 +84,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -123,10 +125,12 @@ import com.example.ui.theme.CardWiseMotion
 import com.example.ui.theme.CobaltSecondary
 import com.example.ui.theme.CrimsonError
 import com.example.ui.theme.EmeraldPrimary
+import com.example.ui.theme.GlassMaterialTier
 import com.example.ui.theme.LocalCardWiseVisualStyle
 import com.example.ui.theme.MonoFontFamily
 import com.example.ui.theme.asFinancialAmount
 import com.example.ui.theme.livelyCardSurface
+import com.example.ui.theme.livelyInnerGlassSurface
 import com.example.ui.theme.pressableControlScale
 import com.example.ui.theme.rememberPrefersReducedMotion
 import com.example.viewmodel.CardWiseUiState
@@ -294,213 +298,260 @@ fun ExpenseTransactionsTab(
             onDismiss = { successMessage = null }
         )
 
-        // Search & Sort & Multi-Select Toolbar
-        Column(
+        // Single sleek compact toolbar: Search | Sort | Select | Add
+        val controlShape = RoundedCornerShape(11.dp)
+        val controlBg = when {
+            style.isLiquidGlass && style.isDark -> Color(0xBF1E2633)
+            style.isLiquidGlass -> Color.White.copy(alpha = 0.66f)
+            else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
+        }
+        val controlBorder = when {
+            style.isLiquidGlass && style.isDark -> Color.White.copy(alpha = 0.16f)
+            style.isLiquidGlass -> Color.White.copy(alpha = 0.80f)
+            else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+        }
+
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(horizontal = 12.dp, vertical = 0.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            // Compact glass search pill
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .minimumInteractiveComponentSize(),
+                contentAlignment = Alignment.Center
             ) {
-                OutlinedTextField(
-                    value = uiState.expenseFilter.searchQuery,
-                    onValueChange = { q -> callbacks.onUpdateExpenseFilter { it.copy(searchQuery = q) } },
-                    placeholder = {
-                        Text(
-                            text = "Search merchant or notes",
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                Box(
+                    modifier = if (style.isAppleLiquidGlass) {
+                        Modifier
+                            .fillMaxWidth()
+                            .height(36.dp)
+                            .livelyInnerGlassSurface(
+                                shape = controlShape,
+                                accentColor = style.availableCreditWidget.accent,
+                                tier = GlassMaterialTier.CLEAR_GLASS
+                            )
+                    } else {
+                        Modifier
+                            .fillMaxWidth()
+                            .height(36.dp)
+                            .border(1.dp, controlBorder, controlShape)
+                            .clip(controlShape)
+                            .background(controlBg)
+                    }
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Search,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp)
                         )
-                    },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                    trailingIcon = {
-                        if (uiState.expenseFilter.searchQuery.isNotBlank()) {
-                            IconButton(
-                                onClick = { callbacks.onUpdateExpenseFilter { it.copy(searchQuery = "") } },
-                                modifier = Modifier.minimumInteractiveComponentSize()
-                            ) {
-                                Icon(Icons.Default.Close, contentDescription = "Clear search")
-                            }
-                        }
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.weight(1f).testTag("expense_tx_search_input")
-                )
-                IconButton(
-                    onClick = { showAddTxDialog = true },
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(MaterialTheme.colorScheme.primaryContainer)
-                        .testTag("add_expense_tx_button")
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = "Add Expense", tint = MaterialTheme.colorScheme.onPrimaryContainer)
-                }
-            }
-
-            // Sliding quick filter strip
-            SlidingFilterChipStrip(
-                options = QUICK_TX_FILTER_OPTIONS,
-                selectedKey = quickFilter,
-                onSelect = { quickFilter = it },
-                testTagPrefix = "tx_quick_filter"
-            )
-
-            val controlShape = RoundedCornerShape(12.dp)
-            val controlBg = when {
-                style.isLiquidGlass && style.isDark -> Color(0xBF1E2633)
-                style.isLiquidGlass -> Color.White.copy(alpha = 0.64f)
-                else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
-            }
-            val controlBorder = when {
-                style.isLiquidGlass && style.isDark -> Color.White.copy(alpha = 0.16f)
-                style.isLiquidGlass -> Color.White.copy(alpha = 0.78f)
-                else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-            }
-
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                AnimatedContent(
-                    targetState = displayTransactions.size,
-                    transitionSpec = {
-                        if (reducedMotion) fadeIn(tween(0)) togetherWith fadeOut(tween(0))
-                        else fadeIn(tween(CardWiseMotion.FastMs)) togetherWith fadeOut(tween(CardWiseMotion.FastMs))
-                    },
-                    modifier = Modifier
-                        .align(Alignment.CenterVertically)
-                        .padding(end = 8.dp),
-                    label = "tx_count_label"
-                ) { count ->
-                    Text(
-                        text = "$count ${if (count == 1) "transaction" else "transactions"}",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box {
-                        Surface(
-                            shape = controlShape,
-                            color = controlBg,
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .border(1.dp, controlBorder, controlShape)
-                                .clip(controlShape)
-                                .clickable { showSortMenu = true }
-                                .testTag("expense_sort_dropdown")
+                        Box(
+                            modifier = Modifier.weight(1f),
+                            contentAlignment = Alignment.CenterStart
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.Sort,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(15.dp)
-                                )
+                            if (uiState.expenseFilter.searchQuery.isEmpty()) {
                                 Text(
-                                    text = uiState.expenseFilter.sortOrder.label,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
+                                    text = "Search merchant or notes",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
                                     maxLines = 1,
-                                    softWrap = false,
                                     overflow = TextOverflow.Ellipsis
                                 )
+                            }
+                            BasicTextField(
+                                value = uiState.expenseFilter.searchQuery,
+                                onValueChange = { q -> callbacks.onUpdateExpenseFilter { it.copy(searchQuery = q) } },
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.bodySmall.copy(
+                                    color = MaterialTheme.colorScheme.onSurface
+                                ),
+                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("expense_tx_search_input")
+                            )
+                        }
+                        if (uiState.expenseFilter.searchQuery.isNotBlank()) {
+                            Box(
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clickable { callbacks.onUpdateExpenseFilter { it.copy(searchQuery = "") } },
+                                contentAlignment = Alignment.Center
+                            ) {
                                 Icon(
-                                    imageVector = Icons.Default.KeyboardArrowDown,
-                                    contentDescription = "Change sort order",
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Clear search",
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(16.dp)
                                 )
                             }
                         }
-
-                        DropdownMenu(
-                            expanded = showSortMenu,
-                            onDismissRequest = { showSortMenu = false }
-                        ) {
-                            ExpenseSortOrder.entries.forEach { order ->
-                                val isSel = uiState.expenseFilter.sortOrder == order
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            text = order.label,
-                                            fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal
-                                        )
-                                    },
-                                    trailingIcon = {
-                                        if (isSel) {
-                                            Icon(
-                                                imageVector = Icons.Default.Check,
-                                                contentDescription = "Selected",
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                        }
-                                    },
-                                    onClick = {
-                                        callbacks.onUpdateExpenseFilter { it.copy(sortOrder = order) }
-                                        showSortMenu = false
-                                    }
-                                )
-                            }
-                        }
                     }
+                }
+            }
 
-                    Surface(
-                        shape = controlShape,
-                        color = if (multiSelectMode) MaterialTheme.colorScheme.primaryContainer else controlBg,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
+            // Compact sort icon pill + dropdown
+            Box {
+                val isNonDefaultSort = uiState.expenseFilter.sortOrder != ExpenseSortOrder.DATE_DESC
+                Box(
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .clickable { showSortMenu = true }
+                        .testTag("expense_sort_dropdown"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = if (style.isAppleLiquidGlass) {
+                            Modifier
+                                .size(36.dp)
+                                .livelyInnerGlassSurface(
+                                    shape = controlShape,
+                                    tintColor = if (isNonDefaultSort) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.78f) else null,
+                                    accentColor = MaterialTheme.colorScheme.primary,
+                                    tier = if (isNonDefaultSort) GlassMaterialTier.FROSTED_GLASS else GlassMaterialTier.CLEAR_GLASS
+                                )
+                        } else {
+                            Modifier
+                                .size(36.dp)
+                                .border(
+                                    1.dp,
+                                    if (isNonDefaultSort) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else controlBorder,
+                                    controlShape
+                                )
+                                .clip(controlShape)
+                                .background(if (isNonDefaultSort) MaterialTheme.colorScheme.primaryContainer else controlBg)
+                        },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.Sort,
+                            contentDescription = "Sort: ${uiState.expenseFilter.sortOrder.label}",
+                            tint = if (isNonDefaultSort) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+                }
+
+                DropdownMenu(
+                    expanded = showSortMenu,
+                    onDismissRequest = { showSortMenu = false }
+                ) {
+                    ExpenseSortOrder.entries.forEach { order ->
+                        val isSel = uiState.expenseFilter.sortOrder == order
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = order.label,
+                                    fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal
+                                )
+                            },
+                            trailingIcon = {
+                                if (isSel) {
+                                    Icon(
+                                        imageVector = Icons.Default.Check,
+                                        contentDescription = "Selected",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            },
+                            onClick = {
+                                callbacks.onUpdateExpenseFilter { it.copy(sortOrder = order) }
+                                showSortMenu = false
+                            }
+                        )
+                    }
+                }
+            }
+
+            // Compact multi-select toggle icon pill
+            Box(
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .clickable {
+                        multiSelectMode = !multiSelectMode
+                        if (!multiSelectMode) selectedIds = emptySet()
+                    }
+                    .testTag("toggle_bulk_select_btn"),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = if (style.isAppleLiquidGlass) {
+                        Modifier
+                            .size(36.dp)
+                            .livelyInnerGlassSurface(
+                                shape = controlShape,
+                                tintColor = if (multiSelectMode) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.78f) else null,
+                                accentColor = MaterialTheme.colorScheme.primary,
+                                tier = if (multiSelectMode) GlassMaterialTier.FROSTED_GLASS else GlassMaterialTier.CLEAR_GLASS
+                            )
+                    } else {
+                        Modifier
+                            .size(36.dp)
                             .border(
                                 1.dp,
-                                if (multiSelectMode) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f) else controlBorder,
+                                if (multiSelectMode) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else controlBorder,
                                 controlShape
                             )
                             .clip(controlShape)
-                            .clickable {
-                                multiSelectMode = !multiSelectMode
-                                if (!multiSelectMode) selectedIds = emptySet()
-                            }
-                            .testTag("toggle_bulk_select_btn")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Icon(
-                                imageVector = if (multiSelectMode) Icons.Default.CheckBox else Icons.Default.CheckBoxOutlineBlank,
-                                contentDescription = null,
-                                tint = if (multiSelectMode) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(16.dp)
+                            .background(if (multiSelectMode) MaterialTheme.colorScheme.primaryContainer else controlBg)
+                    },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (multiSelectMode) Icons.Default.CheckBox else Icons.Default.CheckBoxOutlineBlank,
+                        contentDescription = if (multiSelectMode) "Exit selection mode" else "Select transactions",
+                        tint = if (multiSelectMode) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(17.dp)
+                    )
+                }
+            }
+
+            // Compact add expense button
+            Box(
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .clickable { showAddTxDialog = true }
+                    .testTag("add_expense_tx_button"),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = if (style.isAppleLiquidGlass) {
+                        Modifier
+                            .size(36.dp)
+                            .livelyInnerGlassSurface(
+                                shape = controlShape,
+                                tintColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (style.isDark) 0.78f else 0.84f),
+                                accentColor = MaterialTheme.colorScheme.primary,
+                                tier = GlassMaterialTier.FROSTED_GLASS
                             )
-                            Text(
-                                text = if (multiSelectMode) "Done" else "Select",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (multiSelectMode) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
-                    }
+                    } else {
+                        Modifier
+                            .size(36.dp)
+                            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f), controlShape)
+                            .clip(controlShape)
+                            .background(MaterialTheme.colorScheme.primaryContainer)
+                    },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Add,
+                        contentDescription = "Add Expense",
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
             }
         }
@@ -617,9 +668,19 @@ fun ExpenseTransactionsTab(
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 112.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 112.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    item(key = "quick_filter_strip") {
+                        SlidingFilterChipStrip(
+                            options = QUICK_TX_FILTER_OPTIONS,
+                            selectedKey = quickFilter,
+                            onSelect = { quickFilter = it },
+                            testTagPrefix = "tx_quick_filter",
+                            compact = true
+                        )
+                    }
+
                     if (displayTransactions.isNotEmpty()) {
                         item(key = "animated_summary_card") {
                             TransactionsAnimatedSummaryCard(

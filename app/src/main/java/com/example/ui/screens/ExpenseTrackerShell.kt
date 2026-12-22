@@ -98,8 +98,10 @@ import com.example.ui.components.CardWiseFilterPill
 import com.example.ui.components.DemoModeBanner
 import com.example.ui.theme.AnimatedModalBody
 import com.example.ui.theme.CardWiseMotion
+import com.example.ui.theme.GlassMaterialTier
 import com.example.ui.theme.LocalCardWiseVisualStyle
 import com.example.ui.theme.livelyCardSurface
+import com.example.ui.theme.livelyInnerGlassSurface
 import com.example.ui.theme.rememberPrefersReducedMotion
 import com.example.viewmodel.CardWiseUiState
 import com.example.viewmodel.CardWiseViewModel
@@ -448,47 +450,64 @@ private fun ExpenseSubPageBar(
         style.isLiquidGlass -> Color.White.copy(alpha = 0.62f)
         else -> MaterialTheme.colorScheme.surface
     }
+    val unselectedBorder = if (style.isDark) {
+        Color.White.copy(alpha = 0.16f)
+    } else {
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.68f)
+    }
+    val tabShape = RoundedCornerShape(11.dp)
+
     LazyRow(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("expense_subpage_bar"),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
         items(ExpenseSubPage.entries) { page ->
             val isSelected = selected == page
-            FilterChip(
-                selected = isSelected,
-                onClick = { onSelect(page) },
-                label = {
+            Box(
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .clickable { onSelect(page) }
+                    .testTag("expense_tab_${page.name.lowercase()}"),
+                contentAlignment = Alignment.Center
+            ) {
+                val tabMod = if (style.isAppleLiquidGlass) {
+                    Modifier
+                        .height(34.dp)
+                        .livelyInnerGlassSurface(
+                            shape = tabShape,
+                            tintColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (style.isDark) 0.76f else 0.80f) else null,
+                            accentColor = if (isSelected) MaterialTheme.colorScheme.primary else style.availableCreditWidget.accent,
+                            tier = if (isSelected) GlassMaterialTier.FROSTED_GLASS else GlassMaterialTier.CLEAR_GLASS
+                        )
+                } else {
+                    Modifier
+                        .height(34.dp)
+                        .border(
+                            width = if (isSelected) 1.dp else 0.8.dp,
+                            color = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else unselectedBorder,
+                            shape = tabShape
+                        )
+                        .clip(tabShape)
+                        .background(if (isSelected) MaterialTheme.colorScheme.primaryContainer else unselectedContainer)
+                }
+                Box(
+                    modifier = tabMod.padding(horizontal = 11.dp),
+                    contentAlignment = Alignment.Center
+                ) {
                     Text(
                         text = page.label,
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelSmall,
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                        color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         softWrap = false
                     )
-                },
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    containerColor = unselectedContainer,
-                    labelColor = MaterialTheme.colorScheme.onSurface
-                ),
-                border = FilterChipDefaults.filterChipBorder(
-                    enabled = true,
-                    selected = isSelected,
-                    borderColor = if (style.isDark) {
-                        Color.White.copy(alpha = 0.16f)
-                    } else {
-                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f)
-                    },
-                    selectedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
-                ),
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .testTag("expense_tab_${page.name.lowercase()}")
-            )
+                }
+            }
         }
     }
 }
@@ -523,7 +542,7 @@ private fun ExpenseScopeAndFilterBar(
         }
     }
 
-    val pillShape = RoundedCornerShape(14.dp)
+    val pillShape = RoundedCornerShape(11.dp)
     val defaultPillColor = when {
         style.isLiquidGlass && style.isDark -> Color(0xBF1E2633)
         style.isLiquidGlass -> Color.White.copy(alpha = 0.66f)
@@ -538,23 +557,23 @@ private fun ExpenseScopeAndFilterBar(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+            .padding(horizontal = 12.dp, vertical = 0.dp)
     ) {
-        // Row 1: Card/Bank Scope + Date Range with standardized dropdown pills
+        // Single compact row: Scope | Date Range | Filters (badge) | Import icon
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             // Card / Bank Scope Dropdown Pill
-            Box(modifier = Modifier.weight(1.1f)) {
+            Box(modifier = Modifier.weight(1.15f)) {
                 CardWiseFilterDropdownPill(
                     label = scopeLabel,
                     active = hasCardOrBankScope,
                     leadingIcon = Icons.Default.CreditCard,
                     contentDescription = "Select card or bank scope",
                     onClick = { showScopeMenu = true },
+                    compact = true,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("expense_scope_dropdown")
@@ -657,13 +676,14 @@ private fun ExpenseScopeAndFilterBar(
 
             // Date Period Dropdown Pill
             val isDateFiltered = filter.dateRange != ExpenseDateRange.ALL_TIME
-            Box(modifier = Modifier.weight(0.95f)) {
+            Box(modifier = Modifier.weight(1f)) {
                 CardWiseFilterDropdownPill(
                     label = filter.dateRange.label,
                     active = isDateFiltered,
                     leadingIcon = Icons.Default.CalendarMonth,
                     contentDescription = "Select date range",
                     onClick = { showDateMenu = true },
+                    compact = true,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("expense_date_dropdown")
@@ -704,83 +724,44 @@ private fun ExpenseScopeAndFilterBar(
                     }
                 }
             }
-        }
 
-        // Row 2: Standardized Filters (with badge) + Import Statement Pill + Conditional Reset
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+            // Compact All Filters trigger with badge count
             CardWiseFilterPill(
-                label = "All Filters",
+                label = "Filters",
                 selected = activeFilterCount > 0,
                 badgeCount = activeFilterCount,
                 leadingIcon = Icons.Default.Tune,
                 onClick = onOpenFilters,
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("expense_open_filters_button")
+                compact = true,
+                modifier = Modifier.testTag("expense_open_filters_button")
             )
 
-            Surface(
-                shape = pillShape,
-                color = MaterialTheme.colorScheme.primary.copy(alpha = if (style.isDark) 0.22f else 0.14f),
+            // Compact Upload Statement icon pill
+            Box(
                 modifier = Modifier
-                    .weight(1f)
                     .minimumInteractiveComponentSize()
-                    .border(
-                        1.dp,
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
-                        pillShape
-                    )
-                    .clip(pillShape)
                     .clickable(onClick = onUploadStatement)
-                    .testTag("expense_quick_upload_button")
+                    .testTag("expense_quick_upload_button"),
+                contentAlignment = Alignment.Center
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.UploadFile,
-                        contentDescription = "Upload Statement",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Text(
-                        text = "Import File",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-
-            if (activeFilterCount > 0 || filter.searchQuery.isNotBlank()) {
                 Surface(
                     shape = pillShape,
-                    color = defaultPillColor,
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = if (style.isDark) 0.22f else 0.14f),
                     modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .border(1.dp, defaultBorderColor, pillShape)
+                        .size(34.dp)
+                        .border(
+                            1.dp,
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                            pillShape
+                        )
                         .clip(pillShape)
-                        .clickable(onClick = onResetFilter)
-                        .testTag("expense_quick_reset_button")
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                    Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            imageVector = Icons.Default.Refresh,
-                            contentDescription = "Reset filters",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp)
+                            imageVector = Icons.Default.UploadFile,
+                            contentDescription = "Import statement file",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(17.dp)
                         )
                     }
                 }
@@ -795,67 +776,55 @@ private fun ExpenseScopeAndFilterBar(
             exit = CardWiseMotion.accordionExit(reducedMotion)
         ) {
             LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (filter.searchQuery.isNotBlank()) {
                     item {
-                        InputChip(
-                            selected = true,
-                            onClick = { onUpdateFilter { it.copy(searchQuery = "") } },
-                            label = { Text("\"${filter.searchQuery.take(14)}\"", style = MaterialTheme.typography.labelSmall, maxLines = 1) },
-                            trailingIcon = { Icon(Icons.Default.Close, contentDescription = "Clear search", modifier = Modifier.size(14.dp)) },
-                            modifier = Modifier.minimumInteractiveComponentSize()
+                        CompactActiveFilterChip(
+                            label = "\"${filter.searchQuery.take(14)}\"",
+                            clearDescription = "Clear search",
+                            onClick = { onUpdateFilter { it.copy(searchQuery = "") } }
                         )
                     }
                 }
                 if (filter.dateRange != ExpenseDateRange.ALL_TIME) {
                     item {
-                        InputChip(
-                            selected = true,
-                            onClick = { onUpdateFilter { it.copy(dateRange = ExpenseDateRange.ALL_TIME) } },
-                            label = { Text(filter.dateRange.label, style = MaterialTheme.typography.labelSmall, maxLines = 1) },
-                            trailingIcon = { Icon(Icons.Default.Close, contentDescription = "Clear date filter", modifier = Modifier.size(14.dp)) },
-                            modifier = Modifier.minimumInteractiveComponentSize()
+                        CompactActiveFilterChip(
+                            label = filter.dateRange.label,
+                            clearDescription = "Clear date filter",
+                            onClick = { onUpdateFilter { it.copy(dateRange = ExpenseDateRange.ALL_TIME) } }
                         )
                     }
                 }
                 items(filter.selectedCardIds.toList(), key = { "card_$it" }) { cardId ->
                     val card = cards.firstOrNull { it.id == cardId }
                     val chipText = card?.let { "${it.cardName.take(14)} ••${it.lastFourDigits}" } ?: "Card"
-                    InputChip(
-                        selected = true,
-                        onClick = { onUpdateFilter { cur -> cur.copy(selectedCardIds = cur.selectedCardIds - cardId) } },
-                        label = { Text(chipText, style = MaterialTheme.typography.labelSmall, maxLines = 1) },
-                        trailingIcon = { Icon(Icons.Default.Close, contentDescription = "Remove card filter", modifier = Modifier.size(14.dp)) },
-                        modifier = Modifier.minimumInteractiveComponentSize()
+                    CompactActiveFilterChip(
+                        label = chipText,
+                        clearDescription = "Remove card filter",
+                        onClick = { onUpdateFilter { cur -> cur.copy(selectedCardIds = cur.selectedCardIds - cardId) } }
                     )
                 }
                 items(filter.selectedBanks.toList(), key = { "bank_$it" }) { bank ->
-                    InputChip(
-                        selected = true,
-                        onClick = { onUpdateFilter { cur -> cur.copy(selectedBanks = cur.selectedBanks - bank) } },
-                        label = { Text(bank, style = MaterialTheme.typography.labelSmall, maxLines = 1) },
-                        trailingIcon = { Icon(Icons.Default.Close, contentDescription = "Remove bank filter", modifier = Modifier.size(14.dp)) },
-                        modifier = Modifier.minimumInteractiveComponentSize()
+                    CompactActiveFilterChip(
+                        label = bank,
+                        clearDescription = "Remove bank filter",
+                        onClick = { onUpdateFilter { cur -> cur.copy(selectedBanks = cur.selectedBanks - bank) } }
                     )
                 }
                 items(filter.selectedCategories.toList(), key = { "cat_$it" }) { cat ->
-                    InputChip(
-                        selected = true,
-                        onClick = { onUpdateFilter { cur -> cur.copy(selectedCategories = cur.selectedCategories - cat) } },
-                        label = { Text(CardCategories.displayLabel(cat), style = MaterialTheme.typography.labelSmall, maxLines = 1) },
-                        trailingIcon = { Icon(Icons.Default.Close, contentDescription = "Remove category filter", modifier = Modifier.size(14.dp)) },
-                        modifier = Modifier.minimumInteractiveComponentSize()
+                    CompactActiveFilterChip(
+                        label = CardCategories.displayLabel(cat),
+                        clearDescription = "Remove category filter",
+                        onClick = { onUpdateFilter { cur -> cur.copy(selectedCategories = cur.selectedCategories - cat) } }
                     )
                 }
                 items(filter.selectedTypes.toList(), key = { "type_$it" }) { type ->
-                    InputChip(
-                        selected = true,
-                        onClick = { onUpdateFilter { cur -> cur.copy(selectedTypes = cur.selectedTypes - type) } },
-                        label = { Text(CardTransactionTypes.displayLabel(type), style = MaterialTheme.typography.labelSmall, maxLines = 1) },
-                        trailingIcon = { Icon(Icons.Default.Close, contentDescription = "Remove type filter", modifier = Modifier.size(14.dp)) },
-                        modifier = Modifier.minimumInteractiveComponentSize()
+                    CompactActiveFilterChip(
+                        label = CardTransactionTypes.displayLabel(type),
+                        clearDescription = "Remove type filter",
+                        onClick = { onUpdateFilter { cur -> cur.copy(selectedTypes = cur.selectedTypes - type) } }
                     )
                 }
                 if (filter.minAmount != null || filter.maxAmount != null) {
@@ -864,61 +833,126 @@ private fun ExpenseScopeAndFilterBar(
                         val sym = CountryCurrencyCatalog.findCurrency(dispCurrency).symbol
                         val amtLabel = buildString {
                             if (filter.minAmount != null) append("$sym${filter.minAmount.toInt()}+")
-                            if (filter.minAmount != null && filter.maxAmount != null) append(" – ")
+                            if (filter.minAmount != null && filter.maxAmount != null) append("–")
                             if (filter.maxAmount != null) append("≤$sym${filter.maxAmount.toInt()}")
                         }
-                        InputChip(
-                            selected = true,
-                            onClick = { onUpdateFilter { it.copy(minAmount = null, maxAmount = null) } },
-                            label = { Text(amtLabel, style = MaterialTheme.typography.labelSmall, maxLines = 1) },
-                            trailingIcon = { Icon(Icons.Default.Close, contentDescription = "Clear amount filter", modifier = Modifier.size(14.dp)) },
-                            modifier = Modifier.minimumInteractiveComponentSize()
+                        CompactActiveFilterChip(
+                            label = amtLabel,
+                            clearDescription = "Clear amount filter",
+                            onClick = { onUpdateFilter { it.copy(minAmount = null, maxAmount = null) } }
                         )
                     }
                 }
                 if (filter.onlyNeedsReview) {
                     item {
-                        InputChip(
-                            selected = true,
-                            onClick = { onUpdateFilter { it.copy(onlyNeedsReview = false) } },
-                            label = { Text("Needs Review", style = MaterialTheme.typography.labelSmall, maxLines = 1) },
-                            trailingIcon = { Icon(Icons.Default.Close, contentDescription = "Clear review filter", modifier = Modifier.size(14.dp)) },
-                            modifier = Modifier.minimumInteractiveComponentSize()
+                        CompactActiveFilterChip(
+                            label = "Needs Review",
+                            clearDescription = "Clear review filter",
+                            onClick = { onUpdateFilter { it.copy(onlyNeedsReview = false) } }
                         )
                     }
                 }
                 if (filter.businessOnly) {
                     item {
-                        InputChip(
-                            selected = true,
-                            onClick = { onUpdateFilter { it.copy(businessOnly = false) } },
-                            label = { Text("Business", style = MaterialTheme.typography.labelSmall, maxLines = 1) },
-                            trailingIcon = { Icon(Icons.Default.Close, contentDescription = "Clear business filter", modifier = Modifier.size(14.dp)) },
-                            modifier = Modifier.minimumInteractiveComponentSize()
+                        CompactActiveFilterChip(
+                            label = "Business",
+                            clearDescription = "Clear business filter",
+                            onClick = { onUpdateFilter { it.copy(businessOnly = false) } }
                         )
                     }
                 }
                 if (filter.includeExcluded) {
                     item {
-                        InputChip(
-                            selected = true,
-                            onClick = { onUpdateFilter { it.copy(includeExcluded = false) } },
-                            label = { Text("Incl. Excluded", style = MaterialTheme.typography.labelSmall, maxLines = 1) },
-                            trailingIcon = { Icon(Icons.Default.Close, contentDescription = "Hide excluded", modifier = Modifier.size(14.dp)) },
-                            modifier = Modifier.minimumInteractiveComponentSize()
+                        CompactActiveFilterChip(
+                            label = "Incl. Excluded",
+                            clearDescription = "Hide excluded",
+                            onClick = { onUpdateFilter { it.copy(includeExcluded = false) } }
                         )
                     }
                 }
                 item {
-                    TextButton(
-                        onClick = onResetFilter,
-                        modifier = Modifier.minimumInteractiveComponentSize()
+                    Box(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clickable(onClick = onResetFilter)
+                            .testTag("expense_quick_reset_button"),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(14.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Clear All", style = MaterialTheme.typography.labelSmall)
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = defaultPillColor,
+                            modifier = Modifier
+                                .height(28.dp)
+                                .border(1.dp, defaultBorderColor, RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(10.dp))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Refresh,
+                                    contentDescription = "Reset filters",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Text(
+                                    text = "Reset",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 1
+                                )
+                            }
+                        }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompactActiveFilterChip(
+    label: String,
+    clearDescription: String,
+    onClick: () -> Unit
+) {
+    val shape = RoundedCornerShape(10.dp)
+    Box(
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(
+            shape = shape,
+            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
+            modifier = Modifier
+                .height(28.dp)
+                .border(0.8.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f), shape)
+                .clip(shape)
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    maxLines = 1,
+                    softWrap = false
+                )
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = clearDescription,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(12.dp)
+                )
             }
         }
     }

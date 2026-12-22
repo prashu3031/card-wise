@@ -3,10 +3,19 @@ package com.example.ui.screens
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +34,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -34,6 +44,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.CallSplit
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
@@ -72,6 +83,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -87,12 +99,24 @@ import com.example.model.CardCategories
 import com.example.model.CardTransaction
 import com.example.model.CardTransactionTypes
 import com.example.model.DuplicateTransactionPair
+import com.example.model.ExpenseDateRange
 import com.example.model.ExpenseExportFormat
 import com.example.model.ExpenseReportType
 import com.example.model.ExpenseSortOrder
 import com.example.model.TransactionSplitPart
+import com.example.ui.components.AnimatedCountingAmount
+import com.example.ui.components.AnimatedStatusIndicatorBadge
 import com.example.ui.components.CategoryIconBadge
+import com.example.ui.components.SlidingFilterChipStrip
+import com.example.ui.components.StaggeredTransactionRowItem
 import com.example.ui.components.StatusPill
+import com.example.ui.components.SwipeableTransactionRowContainer
+import com.example.ui.components.TransactionRowSkeletonList
+import com.example.ui.components.TransactionSuccessBanner
+import com.example.ui.components.TransactionsAnimatedSummaryCard
+import com.example.ui.components.TransactionsEmptyStateCard
+import com.example.ui.components.buildCategoryAllocationSlices
+import com.example.ui.components.resolveCategoryAccentColor
 import com.example.ui.theme.AmberBright
 import com.example.ui.theme.AnimatedModalBody
 import com.example.ui.theme.CardWiseMotion
@@ -100,12 +124,23 @@ import com.example.ui.theme.CobaltSecondary
 import com.example.ui.theme.CrimsonError
 import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.LocalCardWiseVisualStyle
+import com.example.ui.theme.MonoFontFamily
 import com.example.ui.theme.asFinancialAmount
 import com.example.ui.theme.livelyCardSurface
+import com.example.ui.theme.pressableControlScale
 import com.example.ui.theme.rememberPrefersReducedMotion
 import com.example.viewmodel.CardWiseUiState
 import com.example.viewmodel.CardWiseViewModel
 import kotlin.math.abs
+
+private val QUICK_TX_FILTER_OPTIONS = listOf(
+    "ALL" to "All",
+    "PURCHASES" to "Purchases",
+    "REFUNDS" to "Refunds",
+    "PENDING" to "Pending",
+    "BUSINESS" to "Business",
+    "REVIEW" to "Flagged"
+)
 
 @Composable
 fun ExpenseTransactionsTab(
@@ -132,24 +167,86 @@ fun ExpenseTransactionsTab(
     listState: LazyListState = rememberLazyListState()
 ) {
     val context = LocalContext.current
+    val style = LocalCardWiseVisualStyle.current
     val reducedMotion = rememberPrefersReducedMotion()
-    val duplicatePairs = remember(filteredTransactions) {
-        ExpenseIntelligenceEngine.detectDuplicatePairs(filteredTransactions)
-    }
+    val profile = uiState.portfolio.profile
+    val displayCurrency = CountryCurrencyCatalog.normalizeCurrencyCode(profile.effectiveDisplayCurrency)
 
+    var quickFilter by remember { mutableStateOf("ALL") }
     var multiSelectMode by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf(setOf<String>()) }
+    var expandedTxId by remember { mutableStateOf<String?>(null) }
     var editingTx by remember { mutableStateOf<CardTransaction?>(null) }
+    var categorizingTx by remember { mutableStateOf<CardTransaction?>(null) }
+    var pendingDeleteTx by remember { mutableStateOf<CardTransaction?>(null) }
     var showBulkCategoryDialog by remember { mutableStateOf(false) }
     var showBulkTagDialog by remember { mutableStateOf(false) }
     var showAddTxDialog by remember { mutableStateOf(false) }
+    var successMessage by remember { mutableStateOf<String?>(null) }
+    var showSortMenu by remember { mutableStateOf(false) }
+
+    // Track rows that already ran entrance/amount animations so ordinary scrolling never replays them
+    val seenTxIds = remember { mutableSetOf<String>() }
+    val animatedAmountKeys = remember { mutableSetOf<String>() }
+
+    val displayTransactions = remember(filteredTransactions, quickFilter) {
+        when (quickFilter) {
+            "PURCHASES" -> filteredTransactions.filter {
+                CardTransactionTypes.normalize(it.transactionType) == "PURCHASE"
+            }
+            "REFUNDS" -> filteredTransactions.filter {
+                val n = CardTransactionTypes.normalize(it.transactionType)
+                CardTransactionTypes.isSpendReduction(n) || n == "CASHBACK_REWARD_CREDIT"
+            }
+            "PENDING" -> filteredTransactions.filter {
+                it.pendingStatus.equals("PENDING", ignoreCase = true)
+            }
+            "BUSINESS" -> filteredTransactions.filter { it.businessExpense }
+            "REVIEW" -> filteredTransactions.filter {
+                it.alertStatus.equals("FLAGGED", ignoreCase = true) || !it.reviewed
+            }
+            else -> filteredTransactions
+        }
+    }
+
+    val duplicatePairs = remember(displayTransactions) {
+        ExpenseIntelligenceEngine.detectDuplicatePairs(displayTransactions)
+    }
+
+    val summaryMetrics = remember(displayTransactions, displayCurrency, uiState.fxSnapshot.ratesFromUsd, profile.usdToInrRate, style.isDark) {
+        var totalSpend = 0.0
+        var totalCredits = 0.0
+        var totalPayments = 0.0
+        val catTotals = mutableMapOf<String, Double>()
+
+        displayTransactions.forEach { tx ->
+            if (tx.excludeFromAnalytics) return@forEach
+            val txCurr = CountryCurrencyCatalog.normalizeCurrencyCode(tx.currency.ifBlank { displayCurrency })
+            val amt = if (txCurr != displayCurrency) {
+                GlobalCurrencyFormatter.convert(tx.amount, txCurr, displayCurrency, uiState.fxSnapshot.ratesFromUsd, profile.usdToInrRate)
+            } else tx.amount
+
+            val normType = CardTransactionTypes.normalize(tx.transactionType)
+            when {
+                CardTransactionTypes.isPayment(normType) -> totalPayments += amt
+                CardTransactionTypes.isSpendReduction(normType) || normType == "CASHBACK_REWARD_CREDIT" -> totalCredits += amt
+                else -> {
+                    totalSpend += amt
+                    val normCat = CardCategories.normalize(tx.category)
+                    catTotals[normCat] = (catTotals[normCat] ?: 0.0) + amt
+                }
+            }
+        }
+        val slices = buildCategoryAllocationSlices(catTotals, totalSpend, isDark = style.isDark, maxNamedSlices = 4)
+        Triple(Triple(totalSpend, totalCredits, totalPayments), slices, catTotals)
+    }
 
     val exportSelectedLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/csv")
     ) { uri: Uri? ->
         if (uri != null) {
             val out = context.contentResolver.openOutputStream(uri) ?: return@rememberLauncherForActivityResult
-            val selectedTxs = filteredTransactions.filter { it.id in selectedIds }
+            val selectedTxs = displayTransactions.filter { it.id in selectedIds }
             val p = uiState.portfolio
             out.use { stream ->
                 com.example.data.ExpenseReportExporter.exportToStream(
@@ -166,19 +263,37 @@ fun ExpenseTransactionsTab(
                     usdToInrRate = p.profile.usdToInrRate
                 )
             }
+            successMessage = "Exported ${selectedTxs.size} transaction${if (selectedTxs.size == 1) "" else "s"}"
             selectedIds = emptySet()
             multiSelectMode = false
         }
     }
 
-    val style = LocalCardWiseVisualStyle.current
-    var showSortMenu by remember { mutableStateOf(false) }
+    val activeFilterCount = remember(uiState.expenseFilter, quickFilter) {
+        val f = uiState.expenseFilter
+        var count = 0
+        if (f.searchQuery.isNotBlank()) count++
+        if (f.selectedCardIds.isNotEmpty()) count++
+        if (f.selectedBanks.isNotEmpty()) count++
+        if (f.selectedCategories.isNotEmpty()) count++
+        if (f.selectedTypes.isNotEmpty()) count++
+        if (f.dateRange != ExpenseDateRange.ALL_TIME) count++
+        if (f.minAmount != null || f.maxAmount != null) count++
+        if (quickFilter != "ALL") count++
+        count
+    }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .testTag("expense_transactions_tab")
     ) {
+        // Refined one-shot success feedback banner
+        TransactionSuccessBanner(
+            message = successMessage,
+            onDismiss = { successMessage = null }
+        )
+
         // Search & Sort & Multi-Select Toolbar
         Column(
             modifier = Modifier
@@ -227,6 +342,14 @@ fun ExpenseTransactionsTab(
                 }
             }
 
+            // Sliding quick filter strip
+            SlidingFilterChipStrip(
+                options = QUICK_TX_FILTER_OPTIONS,
+                selectedKey = quickFilter,
+                onSelect = { quickFilter = it },
+                testTagPrefix = "tx_quick_filter"
+            )
+
             val controlShape = RoundedCornerShape(12.dp)
             val controlBg = when {
                 style.isLiquidGlass && style.isDark -> Color(0xBF1E2633)
@@ -244,17 +367,26 @@ fun ExpenseTransactionsTab(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(
-                    text = "${filteredTransactions.size} ${if (filteredTransactions.size == 1) "transaction" else "transactions"}",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                AnimatedContent(
+                    targetState = displayTransactions.size,
+                    transitionSpec = {
+                        if (reducedMotion) fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                        else fadeIn(tween(CardWiseMotion.FastMs)) togetherWith fadeOut(tween(CardWiseMotion.FastMs))
+                    },
                     modifier = Modifier
                         .align(Alignment.CenterVertically)
-                        .padding(end = 8.dp)
-                )
+                        .padding(end = 8.dp),
+                    label = "tx_count_label"
+                ) { count ->
+                    Text(
+                        text = "$count ${if (count == 1) "transaction" else "transactions"}",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
 
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -409,8 +541,10 @@ fun ExpenseTransactionsTab(
                     item {
                         OutlinedButton(
                             onClick = {
+                                val count = selectedIds.size
                                 callbacks.onBulkUpdateTransactions(selectedIds, null, null, true, null, null)
                                 selectedIds = emptySet()
+                                successMessage = "Marked $count as reviewed"
                             },
                             modifier = Modifier.minimumInteractiveComponentSize()
                         ) {
@@ -420,8 +554,10 @@ fun ExpenseTransactionsTab(
                     item {
                         OutlinedButton(
                             onClick = {
+                                val count = selectedIds.size
                                 callbacks.onBulkUpdateTransactions(selectedIds, null, null, null, true, null)
                                 selectedIds = emptySet()
+                                successMessage = "Excluded $count transaction${if (count == 1) "" else "s"}"
                             },
                             modifier = Modifier.minimumInteractiveComponentSize()
                         ) {
@@ -439,8 +575,10 @@ fun ExpenseTransactionsTab(
                     item {
                         OutlinedButton(
                             onClick = {
+                                val count = selectedIds.size
                                 callbacks.onBulkUpdateTransactions(selectedIds, null, null, null, true, true)
                                 selectedIds = emptySet()
+                                successMessage = "Deleted $count transaction${if (count == 1) "" else "s"}"
                             },
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = CrimsonError),
                             modifier = Modifier.minimumInteractiveComponentSize()
@@ -452,63 +590,135 @@ fun ExpenseTransactionsTab(
             }
         }
 
-        LazyColumn(
-            state = listState,
+        // Smooth transition between shimmer skeletons and live transaction content
+        AnimatedContent(
+            targetState = uiState.isLoading,
+            transitionSpec = {
+                if (reducedMotion) fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                else fadeIn(tween(CardWiseMotion.StandardMs, easing = CardWiseMotion.EnterEasing)) togetherWith
+                    fadeOut(tween(CardWiseMotion.FastMs, easing = CardWiseMotion.ExitEasing))
+            },
             modifier = Modifier.weight(1f).fillMaxWidth(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 112.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            if (duplicatePairs.isNotEmpty()) {
-                item {
-                    DuplicateResolverBanner(
-                        pairs = duplicatePairs,
-                        onMerge = { pair -> callbacks.onMergeDuplicatePair(pair, true) },
-                        onDismissPair = { pair ->
-                            callbacks.onUpdateTransactionFull(pair.duplicate.copy(alertStatus = "LEGITIMATE", reviewed = true))
-                        }
-                    )
-                }
-            }
-
-            if (filteredTransactions.isEmpty()) {
-                item {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .livelyCardSurface(shape = RoundedCornerShape(20.dp))
-                            .padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text("No matching transactions", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text(
-                            "Try clearing filters or uploading a statement in the Uploads tab.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+            label = "tx_loading_content_switch"
+        ) { isLoading ->
+            if (isLoading) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                ) {
+                    TransactionRowSkeletonList(rowCount = 5)
                 }
             } else {
-                items(filteredTransactions, key = { it.id }) { tx ->
-                    val profile = uiState.portfolio.profile
-                    ExpenseTransactionRowCard(
-                        tx = tx,
-                        displayCurrency = profile.effectiveDisplayCurrency,
-                        fxRatesFromUsd = uiState.fxSnapshot.ratesFromUsd,
-                        usdToInrRate = profile.usdToInrRate,
-                        numberLocaleTag = profile.numberLocaleTag,
-                        countryCode = profile.countryCode,
-                        dateFormatPreference = profile.dateFormatPreference,
-                        multiSelectMode = multiSelectMode,
-                        selected = tx.id in selectedIds,
-                        onClick = {
-                            if (multiSelectMode) {
-                                selectedIds = if (tx.id in selectedIds) selectedIds - tx.id else selectedIds + tx.id
-                            } else {
-                                editingTx = tx
+                val (totalsTriple, slices, _) = summaryMetrics
+                val (totalSpend, totalCredits, totalPayments) = totalsTriple
+                val singleSelectedCategory = uiState.expenseFilter.selectedCategories.singleOrNull()
+
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 112.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (displayTransactions.isNotEmpty()) {
+                        item(key = "animated_summary_card") {
+                            TransactionsAnimatedSummaryCard(
+                                totalSpend = totalSpend,
+                                totalCredits = totalCredits,
+                                totalPayments = totalPayments,
+                                transactionCount = displayTransactions.size,
+                                slices = slices,
+                                displayCurrency = displayCurrency,
+                                numberLocaleTag = profile.numberLocaleTag,
+                                countryCode = profile.countryCode,
+                                activeCategoryFilter = singleSelectedCategory,
+                                onCategorySliceClick = { cat ->
+                                    callbacks.onUpdateExpenseFilter { current ->
+                                        val next = if (current.selectedCategories == setOf(cat)) emptySet() else setOf(cat)
+                                        current.copy(selectedCategories = next)
+                                    }
+                                }
+                            )
+                        }
+                    }
+
+                    if (duplicatePairs.isNotEmpty()) {
+                        item(key = "duplicate_resolver_banner") {
+                            DuplicateResolverBanner(
+                                pairs = duplicatePairs,
+                                onMerge = { pair ->
+                                    callbacks.onMergeDuplicatePair(pair, true)
+                                    successMessage = "Merged duplicate transaction"
+                                },
+                                onDismissPair = { pair ->
+                                    callbacks.onUpdateTransactionFull(pair.duplicate.copy(alertStatus = "LEGITIMATE", reviewed = true))
+                                    successMessage = "Marked both as legitimate"
+                                }
+                            )
+                        }
+                    }
+
+                    if (displayTransactions.isEmpty()) {
+                        item(key = "transactions_empty_card") {
+                            TransactionsEmptyStateCard(
+                                title = "No matching transactions",
+                                subtitle = if (activeFilterCount > 0) {
+                                    "Try clearing a filter or broadening your date range to view more activity."
+                                } else {
+                                    "Add an expense manually or import a statement in the Uploads tab."
+                                },
+                                hasActiveFilters = activeFilterCount > 0,
+                                onClearFilters = {
+                                    quickFilter = "ALL"
+                                    callbacks.onClearExpenseFilter()
+                                },
+                                onAddTransaction = { showAddTxDialog = true }
+                            )
+                        }
+                    } else {
+                        itemsIndexed(
+                            items = displayTransactions,
+                            key = { _, tx -> tx.id }
+                        ) { index, tx ->
+                            StaggeredTransactionRowItem(
+                                txId = tx.id,
+                                index = index,
+                                seenTxIds = seenTxIds
+                            ) {
+                                val isExpanded = !multiSelectMode && expandedTxId == tx.id
+                                SwipeableTransactionRowContainer(
+                                    enabled = !multiSelectMode,
+                                    onEdit = { editingTx = tx },
+                                    onCategorize = { categorizingTx = tx },
+                                    onDeleteRequest = { pendingDeleteTx = tx }
+                                ) {
+                                    ExpenseTransactionRowCard(
+                                        tx = tx,
+                                        displayCurrency = displayCurrency,
+                                        fxRatesFromUsd = uiState.fxSnapshot.ratesFromUsd,
+                                        usdToInrRate = profile.usdToInrRate,
+                                        numberLocaleTag = profile.numberLocaleTag,
+                                        countryCode = profile.countryCode,
+                                        dateFormatPreference = profile.dateFormatPreference,
+                                        multiSelectMode = multiSelectMode,
+                                        selected = tx.id in selectedIds,
+                                        expanded = isExpanded,
+                                        animatedAmountKeys = animatedAmountKeys,
+                                        onClick = {
+                                            if (multiSelectMode) {
+                                                selectedIds = if (tx.id in selectedIds) selectedIds - tx.id else selectedIds + tx.id
+                                            } else {
+                                                expandedTxId = if (isExpanded) null else tx.id
+                                            }
+                                        },
+                                        onEditClick = { editingTx = tx },
+                                        onCategorizeClick = { categorizingTx = tx },
+                                        onDeleteClick = { pendingDeleteTx = tx }
+                                    )
+                                }
                             }
                         }
-                    )
+                    }
                 }
             }
         }
@@ -520,12 +730,68 @@ fun ExpenseTransactionsTab(
             onSave = { updated ->
                 callbacks.onUpdateTransactionFull(updated)
                 editingTx = null
+                successMessage = "Transaction updated"
             },
             onDeleteAudit = {
-                callbacks.onDeleteTransactionAudit(editingTx!!)
+                val target = editingTx
                 editingTx = null
+                pendingDeleteTx = target
             },
             onDismiss = { editingTx = null }
+        )
+    }
+
+    if (categorizingTx != null) {
+        val targetTx = categorizingTx!!
+        QuickCategorizeTransactionDialog(
+            tx = targetTx,
+            onSelectCategory = { pickedCat ->
+                callbacks.onUpdateTransactionFull(targetTx.copy(category = pickedCat, reviewed = true))
+                categorizingTx = null
+                successMessage = "Categorized as ${CardCategories.displayLabel(pickedCat)}"
+            },
+            onDismiss = { categorizingTx = null }
+        )
+    }
+
+    if (pendingDeleteTx != null) {
+        val targetTx = pendingDeleteTx!!
+        val txCurr = CountryCurrencyCatalog.normalizeCurrencyCode(targetTx.currency.ifBlank { displayCurrency })
+        val amtFmt = GlobalCurrencyFormatter.format(targetTx.amount, txCurr, profile.numberLocaleTag, profile.countryCode)
+        AlertDialog(
+            onDismissRequest = { pendingDeleteTx = null },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            tonalElevation = 0.dp,
+            title = { Text("Delete Transaction?", fontWeight = FontWeight.Bold) },
+            text = {
+                AnimatedModalBody {
+                    Text(
+                        text = "Remove \"${targetTx.merchant}\" ($amtFmt) from your tracked transactions? This action cannot be undone.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        callbacks.onDeleteTransactionAudit(targetTx)
+                        if (expandedTxId == targetTx.id) expandedTxId = null
+                        pendingDeleteTx = null
+                        successMessage = "Transaction deleted"
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = CrimsonError, contentColor = Color.White),
+                    modifier = Modifier.minimumInteractiveComponentSize().testTag("confirm_delete_tx_button")
+                ) {
+                    Text("Delete")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { pendingDeleteTx = null },
+                    modifier = Modifier.minimumInteractiveComponentSize()
+                ) { Text("Cancel") }
+            }
         )
     }
 
@@ -533,33 +799,37 @@ fun ExpenseTransactionsTab(
         var pickedCat by remember { mutableStateOf("SHOPPING") }
         AlertDialog(
             onDismissRequest = { showBulkCategoryDialog = false },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            tonalElevation = 0.dp,
             title = { Text("Change Category (${selectedIds.size} tx)") },
             text = {
                 AnimatedModalBody {
-                Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    CardCategories.ALL.forEach { cat ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (pickedCat == cat) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
-                                .clickable { pickedCat = cat }
-                                .padding(10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            CategoryIconBadge(category = cat, size = 28.dp)
-                            Text(CardCategories.displayLabel(cat), style = MaterialTheme.typography.bodyMedium)
+                    Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        CardCategories.ALL.forEach { cat ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (pickedCat == cat) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+                                    .clickable { pickedCat = cat }
+                                    .padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                CategoryIconBadge(category = cat, size = 28.dp)
+                                Text(CardCategories.displayLabel(cat), style = MaterialTheme.typography.bodyMedium)
+                            }
                         }
                     }
-                }
                 }
             },
             confirmButton = {
                 Button(onClick = {
+                    val count = selectedIds.size
                     callbacks.onBulkUpdateTransactions(selectedIds, pickedCat, null, true, null, null)
                     showBulkCategoryDialog = false
                     selectedIds = emptySet()
+                    successMessage = "Updated category for $count transaction${if (count == 1) "" else "s"}"
                 }) { Text("Apply") }
             },
             dismissButton = {
@@ -572,22 +842,26 @@ fun ExpenseTransactionsTab(
         var tagInput by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showBulkTagDialog = false },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            tonalElevation = 0.dp,
             title = { Text("Add Tag (${selectedIds.size} tx)") },
             text = {
                 AnimatedModalBody {
-                OutlinedTextField(
-                    value = tagInput,
-                    onValueChange = { tagInput = it },
-                    label = { Text("Tag name (e.g. Q4, Reimbursable)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                    OutlinedTextField(
+                        value = tagInput,
+                        onValueChange = { tagInput = it },
+                        label = { Text("Tag name (e.g. Q4, Reimbursable)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             },
             confirmButton = {
                 Button(onClick = {
                     if (tagInput.isNotBlank()) {
+                        val count = selectedIds.size
                         callbacks.onBulkUpdateTransactions(selectedIds, null, tagInput.trim(), null, null, null)
+                        successMessage = "Added tag to $count transaction${if (count == 1) "" else "s"}"
                     }
                     showBulkTagDialog = false
                     selectedIds = emptySet()
@@ -607,10 +881,83 @@ fun ExpenseTransactionsTab(
             onSave = { newTx ->
                 callbacks.onAddTransaction(newTx)
                 showAddTxDialog = false
+                successMessage = "Added ${newTx.merchant}"
             },
             onDismiss = { showAddTxDialog = false }
         )
     }
+}
+
+@Composable
+private fun QuickCategorizeTransactionDialog(
+    tx: CardTransaction,
+    onSelectCategory: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val currentCat = CardCategories.normalize(tx.category)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        tonalElevation = 0.dp,
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Categorize Transaction", fontWeight = FontWeight.Bold)
+                Text(
+                    text = tx.merchant,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        },
+        text = {
+            AnimatedModalBody {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    CardCategories.ALL.forEach { cat ->
+                        val isSelected = cat == currentCat
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(
+                                    if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
+                                )
+                                .clickable { onSelectCategory(cat) }
+                                .padding(horizontal = 10.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            CategoryIconBadge(category = cat, size = 30.dp)
+                            Text(
+                                text = CardCategories.displayLabel(cat),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (isSelected) {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = "Current category",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onDismiss, modifier = Modifier.minimumInteractiveComponentSize()) {
+                Text("Close")
+            }
+        }
+    )
 }
 
 @Composable
@@ -673,8 +1020,17 @@ private fun ExpenseTransactionRowCard(
     dateFormatPreference: String,
     multiSelectMode: Boolean,
     selected: Boolean,
-    onClick: () -> Unit
+    expanded: Boolean,
+    animatedAmountKeys: MutableSet<String>,
+    onClick: () -> Unit,
+    onEditClick: () -> Unit,
+    onCategorizeClick: () -> Unit,
+    onDeleteClick: () -> Unit
 ) {
+    val style = LocalCardWiseVisualStyle.current
+    val reducedMotion = rememberPrefersReducedMotion()
+    val interactionSource = remember { MutableInteractionSource() }
+
     val normType = CardTransactionTypes.normalize(tx.transactionType)
     val isReduction = CardTransactionTypes.isSpendReduction(normType) || normType == "CASHBACK_REWARD_CREDIT"
     val isPayment = CardTransactionTypes.isPayment(normType)
@@ -687,7 +1043,6 @@ private fun ExpenseTransactionRowCard(
     val convertedAmt = if (showConverted) {
         GlobalCurrencyFormatter.convert(tx.amount, txCurrency, normDisplay, fxRatesFromUsd, usdToInrRate)
     } else tx.amount
-    val formattedNative = GlobalCurrencyFormatter.format(tx.amount, txCurrency, numberLocaleTag, countryCode)
     val formattedConverted = if (showConverted) {
         GlobalCurrencyFormatter.format(convertedAmt, normDisplay, numberLocaleTag, countryCode)
     } else null
@@ -707,101 +1062,298 @@ private fun ExpenseTransactionRowCard(
         else -> "-"
     }
 
-    Row(
+    val statusKey = when {
+        tx.alertStatus.equals("FLAGGED", ignoreCase = true) -> "FLAGGED"
+        tx.pendingStatus.equals("PENDING", ignoreCase = true) -> "PENDING"
+        isReduction -> "REFUNDED"
+        else -> "COMPLETED"
+    }
+    val statusLabel = when (statusKey) {
+        "FLAGGED" -> "Flagged"
+        "PENDING" -> "Pending"
+        "REFUNDED" -> if (normType == "CASHBACK_REWARD_CREDIT") "Credit" else "Refunded"
+        else -> "Posted"
+    }
+
+    val categoryColor = resolveCategoryAccentColor(tx.category, isDark = style.isDark, merchant = tx.merchant)
+    val iconScale by animateFloatAsState(
+        targetValue = if (expanded && !reducedMotion) 1.07f else 1f,
+        animationSpec = if (reducedMotion) snap() else CardWiseMotion.CardSpring,
+        label = "tx_icon_scale"
+    )
+    val borderAccent by animateColorAsState(
+        targetValue = if (expanded) categoryColor.copy(alpha = 0.55f) else Color.Transparent,
+        animationSpec = if (reducedMotion) snap() else tween(CardWiseMotion.StandardMs),
+        label = "tx_expand_border"
+    )
+
+    Column(
         modifier = Modifier
             .fillMaxWidth()
+            .pressableControlScale(interactionSource = interactionSource, pressedScale = 0.985f)
             .livelyCardSurface(shape = RoundedCornerShape(18.dp))
-            .clickable(onClick = onClick)
+            .then(
+                if (expanded) Modifier.border(1.2.dp, borderAccent, RoundedCornerShape(18.dp))
+                else Modifier
+            )
+            .clip(RoundedCornerShape(18.dp))
+            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
             .padding(12.dp)
             .testTag("expense_tx_card_${tx.id}"),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        if (multiSelectMode) {
-            Checkbox(checked = selected, onCheckedChange = { onClick() })
-        }
-        CategoryIconBadge(category = tx.category, merchant = tx.merchant, size = 42.dp)
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = tx.merchant,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                Column(horizontalAlignment = Alignment.End) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (multiSelectMode) {
+                Checkbox(checked = selected, onCheckedChange = { onClick() })
+            }
+            CategoryIconBadge(
+                category = tx.category,
+                merchant = tx.merchant,
+                size = 42.dp,
+                modifier = Modifier.graphicsLayer {
+                    scaleX = iconScale
+                    scaleY = iconScale
+                }
+            )
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Text(
-                        text = "$prefix$formattedNative",
-                        style = MaterialTheme.typography.titleSmall.asFinancialAmount(),
-                        color = amountColor
+                        text = tx.merchant,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
-                    if (formattedConverted != null) {
-                        Text(
-                            text = "≈ $formattedConverted",
-                            style = MaterialTheme.typography.labelSmall.asFinancialAmount(fontWeight = FontWeight.Medium),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                    Spacer(Modifier.width(8.dp))
+                    Column(horizontalAlignment = Alignment.End) {
+                        AnimatedCountingAmount(
+                            targetAmount = tx.amount,
+                            currencyCode = txCurrency,
+                            numberLocaleTag = numberLocaleTag,
+                            countryCode = countryCode,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = amountColor,
+                            prefix = prefix,
+                            animationKey = "exp_row_${tx.id}",
+                            animatedKeys = animatedAmountKeys,
+                            durationMs = 360
                         )
+                        if (formattedConverted != null) {
+                            Text(
+                                text = "≈ $formattedConverted",
+                                style = MaterialTheme.typography.labelSmall.asFinancialAmount(fontWeight = FontWeight.Medium),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
-            }
-            if (tx.originalDescription.isNotBlank() && !tx.originalDescription.equals(tx.merchant, ignoreCase = true)) {
                 Text(
-                    text = tx.originalDescription,
-                    style = MaterialTheme.typography.labelSmall,
+                    text = "$formattedDate • ${tx.bankName} ${tx.cardName} ${if (tx.lastFourDigits.isNotBlank()) "••${tx.lastFourDigits}" else ""}".trim(),
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-            }
-            Text(
-                text = "$formattedDate • ${tx.bankName} ${tx.cardName} ${if (tx.lastFourDigits.isNotBlank()) "••${tx.lastFourDigits}" else ""}".trim(),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            if (hasOriginalCrossBorder) {
-                val origFmt = GlobalCurrencyFormatter.format(tx.originalAmount, tx.originalCurrency, numberLocaleTag, countryCode)
-                val fxFeeText = if (tx.foreignTransactionFeeAmount > 0.0) {
-                    " • FX Fee ${GlobalCurrencyFormatter.format(tx.foreignTransactionFeeAmount, txCurrency, numberLocaleTag, countryCode)}"
-                } else ""
-                Text(
-                    text = "Original: $origFmt (${tx.originalCurrency})$fxFeeText",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = CobaltSecondary
-                )
-            }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                StatusPill(
-                    label = CardCategories.displayLabel(tx.category),
-                    color = MaterialTheme.colorScheme.primary
-                )
-                if (normType != "PURCHASE") {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     StatusPill(
-                        label = CardTransactionTypes.displayLabel(normType),
-                        color = if (isPayment) CobaltSecondary else if (isFee) CrimsonError else EmeraldPrimary
+                        label = CardCategories.displayLabel(tx.category),
+                        color = categoryColor
+                    )
+                    AnimatedStatusIndicatorBadge(
+                        statusKey = statusKey,
+                        label = statusLabel
+                    )
+                    if (splits.size > 1) {
+                        StatusPill(label = "Split (${splits.size})", color = CobaltSecondary)
+                    }
+                    if (tx.businessExpense) {
+                        StatusPill(label = "Business", color = EmeraldPrimary)
+                    }
+                    if (tx.excludeFromAnalytics) {
+                        StatusPill(label = "Excluded", color = CrimsonError)
+                    }
+                    if (showConverted || hasOriginalCrossBorder) {
+                        StatusPill(label = txCurrency, color = CobaltSecondary)
+                    }
+                }
+            }
+        }
+
+        // Smooth inline expanded details panel
+        AnimatedVisibility(
+            visible = expanded,
+            enter = CardWiseMotion.accordionEnter(reducedMotion),
+            exit = CardWiseMotion.accordionExit(reducedMotion)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+
+                if (tx.originalDescription.isNotBlank() && !tx.originalDescription.equals(tx.merchant, ignoreCase = true)) {
+                    Text(
+                        text = "Statement: ${tx.originalDescription}",
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFontFamily),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+
+                if (hasOriginalCrossBorder) {
+                    val origFmt = GlobalCurrencyFormatter.format(tx.originalAmount, tx.originalCurrency, numberLocaleTag, countryCode)
+                    val fxFeeText = if (tx.foreignTransactionFeeAmount > 0.0) {
+                        " • FX Fee ${GlobalCurrencyFormatter.format(tx.foreignTransactionFeeAmount, txCurrency, numberLocaleTag, countryCode)}"
+                    } else ""
+                    Text(
+                        text = "Original: $origFmt (${tx.originalCurrency})$fxFeeText",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = CobaltSecondary
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "Date: $formattedDate" + if (tx.postingDate.isNotBlank()) " • Posted ${tx.postingDate}" else "",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = CardTransactionTypes.displayLabel(normType),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = amountColor
+                    )
+                }
+
                 if (splits.size > 1) {
-                    StatusPill(label = "Split (${splits.size})", color = CobaltSecondary)
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = "Split Breakdown",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        splits.forEach { part ->
+                            val frac = if (tx.amount > 0.0) (part.amount / tx.amount).toFloat().coerceIn(0.02f, 1f) else 0f
+                            val partColor = resolveCategoryAccentColor(part.category, isDark = style.isDark)
+                            val animFrac by animateFloatAsState(
+                                targetValue = frac,
+                                animationSpec = if (reducedMotion) snap() else tween(420, easing = CardWiseMotion.EnterEasing),
+                                label = "split_bar_${part.category}"
+                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(CardCategories.displayLabel(part.category), style = MaterialTheme.typography.labelSmall)
+                                    Text(
+                                        GlobalCurrencyFormatter.format(part.amount, txCurrency, numberLocaleTag, countryCode),
+                                        style = MaterialTheme.typography.labelSmall.asFinancialAmount()
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(5.dp)
+                                        .clip(RoundedCornerShape(3.dp))
+                                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth(animFrac)
+                                            .height(5.dp)
+                                            .clip(RoundedCornerShape(3.dp))
+                                            .background(partColor)
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
-                if (tx.businessExpense) {
-                    StatusPill(label = "Business", color = EmeraldPrimary)
+
+                if (tx.rewardPointsEarned > 0L || tx.cashbackEarned > 0.0) {
+                    Text(
+                        text = buildString {
+                            append("Rewards: ")
+                            if (tx.rewardPointsEarned > 0L) append("${tx.rewardPointsEarned} pts")
+                            if (tx.cashbackEarned > 0.0) {
+                                if (tx.rewardPointsEarned > 0L) append(" • ")
+                                append(GlobalCurrencyFormatter.format(tx.cashbackEarned, txCurrency, numberLocaleTag, countryCode))
+                            }
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = EmeraldPrimary
+                    )
                 }
-                if (tx.pendingStatus == "PENDING") {
-                    StatusPill(label = "Pending", color = AmberBright)
+
+                if (tx.tagsCsv.isNotBlank()) {
+                    Text(
+                        text = "Tags: ${tx.tagsCsv}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
-                if (tx.excludeFromAnalytics) {
-                    StatusPill(label = "Excluded", color = CrimsonError)
+
+                if (tx.notes.isNotBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (style.isDark) 0.42f else 0.55f)
+                    ) {
+                        Text(
+                            text = tx.notes,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp)
+                        )
+                    }
                 }
-                if (showConverted || hasOriginalCrossBorder) {
-                    StatusPill(label = txCurrency, color = CobaltSecondary)
+
+                // Inline Quick Actions
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onEditClick,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier.weight(1f).minimumInteractiveComponentSize()
+                    ) {
+                        Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text("Edit", style = MaterialTheme.typography.labelMedium)
+                    }
+                    OutlinedButton(
+                        onClick = onCategorizeClick,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier.weight(1.2f).minimumInteractiveComponentSize()
+                    ) {
+                        Icon(Icons.Default.Category, contentDescription = null, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text("Categorize", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                    }
+                    IconButton(
+                        onClick = onDeleteClick,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(CrimsonError.copy(alpha = 0.12f))
+                    ) {
+                        Icon(Icons.Default.Delete, contentDescription = "Delete transaction", tint = CrimsonError, modifier = Modifier.size(18.dp))
+                    }
                 }
             }
         }

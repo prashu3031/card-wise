@@ -133,6 +133,56 @@ fun paymentStatusColor(status: String): Color = when (status.uppercase()) {
     else -> StatusPending
 }
 
+data class CategoryBadgeSpec(
+    val lightBg: Color,
+    val darkTint: Color,
+    val lightTint: Color,
+    val icon: ImageVector
+)
+
+fun resolveCategoryBadgeSpec(
+    category: String,
+    merchant: String = ""
+): CategoryBadgeSpec {
+    val normCat = com.example.model.CardCategories.normalize(category)
+    val upperMerch = merchant.uppercase()
+    return when {
+        upperMerch.contains("UBER") || upperMerch.contains("LYFT") || normCat == "TRANSPORTATION" ->
+            CategoryBadgeSpec(Color(0xFFD6EBFF), Color(0xFF60A5FA), Color(0xFF1D4ED8), Icons.Default.DirectionsCar)
+        normCat == "RESTAURANTS_DINING" || upperMerch.contains("COFFEE") || upperMerch.contains("STARBUCKS") ->
+            CategoryBadgeSpec(Color(0xFFFFDEC9), Color(0xFFFB923C), Color(0xFFEA580C), Icons.Default.LocalCafe)
+        normCat == "GROCERIES" ->
+            CategoryBadgeSpec(Color(0xFFD4F8D2), Color(0xFF34D399), Color(0xFF15803D), Icons.Default.LocalGroceryStore)
+        normCat in setOf("TRAVEL", "HOTELS_ACCOMMODATION", "AIRLINES") ->
+            CategoryBadgeSpec(Color(0xFFD9E8FF), Color(0xFF38BDF8), Color(0xFF2563EB), Icons.Default.Flight)
+        normCat in setOf("FUEL_GAS", "AUTOMOTIVE") ->
+            CategoryBadgeSpec(Color(0xFFFEF0C7), Color(0xFFFBBF24), Color(0xFFD97706), Icons.Default.LocalGasStation)
+        normCat in setOf("SHOPPING", "ELECTRONICS", "CLOTHING_FASHION", "HOME_FURNITURE", "PERSONAL_CARE") ->
+            CategoryBadgeSpec(Color(0xFFFBE2F4), Color(0xFFF472B6), Color(0xFFDB2777), Icons.Default.ShoppingBag)
+        normCat in setOf("SUBSCRIPTIONS", "FITNESS_GYM") ->
+            CategoryBadgeSpec(Color(0xFFE9E0FF), Color(0xFFA78BFA), Color(0xFF7C3AED), Icons.Default.Autorenew)
+        normCat in setOf("ENTERTAINMENT", "MOVIES_EVENTS") ->
+            CategoryBadgeSpec(Color(0xFFFFE4E6), Color(0xFFFB7185), Color(0xFFE11D48), Icons.Default.Movie)
+        normCat in setOf("UTILITIES", "INTERNET_MOBILE") ->
+            CategoryBadgeSpec(Color(0xFFCCFBF1), Color(0xFF2DD4BF), Color(0xFF0F766E), Icons.Default.Bolt)
+        normCat in setOf("HEALTHCARE_MEDICAL", "PHARMACY") ->
+            CategoryBadgeSpec(Color(0xFFFEE2E2), Color(0xFFF87171), Color(0xFFDC2626), Icons.Default.MedicalServices)
+        normCat in setOf("INSURANCE", "GOVERNMENT_TAXES", "PROFESSIONAL_SERVICES", "EDUCATION") ->
+            CategoryBadgeSpec(Color(0xFFE0E7FF), Color(0xFF818CF8), Color(0xFF4338CA), Icons.Default.Shield)
+        else ->
+            CategoryBadgeSpec(Color(0xFFE2E8F0), Color(0xFF94A3B8), Color(0xFF334155), Icons.Default.Receipt)
+    }
+}
+
+fun resolveCategoryAccentColor(
+    category: String,
+    isDark: Boolean,
+    merchant: String = ""
+): Color {
+    val spec = resolveCategoryBadgeSpec(category, merchant)
+    return if (isDark) spec.darkTint else spec.lightTint
+}
+
 @Composable
 fun CategoryIconBadge(
     category: String,
@@ -141,34 +191,7 @@ fun CategoryIconBadge(
     modifier: Modifier = Modifier
 ) {
     val isDark = LocalCardWiseVisualStyle.current.isDark
-    val normCat = com.example.model.CardCategories.normalize(category)
-    val upperMerch = merchant.uppercase()
-    val (lightBg, darkTint, lightTint, icon) = when {
-        upperMerch.contains("UBER") || upperMerch.contains("LYFT") || normCat == "TRANSPORTATION" ->
-            QuadBadge(Color(0xFFD6EBFF), Color(0xFF60A5FA), Color(0xFF1D4ED8), Icons.Default.DirectionsCar)
-        normCat == "RESTAURANTS_DINING" || upperMerch.contains("COFFEE") || upperMerch.contains("STARBUCKS") ->
-            QuadBadge(Color(0xFFFFDEC9), Color(0xFFFB923C), Color(0xFFEA580C), Icons.Default.LocalCafe)
-        normCat == "GROCERIES" ->
-            QuadBadge(Color(0xFFD4F8D2), Color(0xFF34D399), Color(0xFF15803D), Icons.Default.LocalGroceryStore)
-        normCat in setOf("TRAVEL", "HOTELS_ACCOMMODATION", "AIRLINES") ->
-            QuadBadge(Color(0xFFD9E8FF), Color(0xFF38BDF8), Color(0xFF2563EB), Icons.Default.Flight)
-        normCat in setOf("FUEL_GAS", "AUTOMOTIVE") ->
-            QuadBadge(Color(0xFFFEF0C7), Color(0xFFFBBF24), Color(0xFFD97706), Icons.Default.LocalGasStation)
-        normCat in setOf("SHOPPING", "ELECTRONICS", "CLOTHING_FASHION", "HOME_FURNITURE", "PERSONAL_CARE") ->
-            QuadBadge(Color(0xFFFBE2F4), Color(0xFFF472B6), Color(0xFFDB2777), Icons.Default.ShoppingBag)
-        normCat in setOf("SUBSCRIPTIONS", "FITNESS_GYM") ->
-            QuadBadge(Color(0xFFE9E0FF), Color(0xFFA78BFA), Color(0xFF7C3AED), Icons.Default.Autorenew)
-        normCat in setOf("ENTERTAINMENT", "MOVIES_EVENTS") ->
-            QuadBadge(Color(0xFFFFE4E6), Color(0xFFFB7185), Color(0xFFE11D48), Icons.Default.Movie)
-        normCat in setOf("UTILITIES", "INTERNET_MOBILE") ->
-            QuadBadge(Color(0xFFCCFBF1), Color(0xFF2DD4BF), Color(0xFF0F766E), Icons.Default.Bolt)
-        normCat in setOf("HEALTHCARE_MEDICAL", "PHARMACY") ->
-            QuadBadge(Color(0xFFFEE2E2), Color(0xFFF87171), Color(0xFFDC2626), Icons.Default.MedicalServices)
-        normCat in setOf("INSURANCE", "GOVERNMENT_TAXES", "PROFESSIONAL_SERVICES", "EDUCATION") ->
-            QuadBadge(Color(0xFFE0E7FF), Color(0xFF818CF8), Color(0xFF4338CA), Icons.Default.Shield)
-        else ->
-            QuadBadge(Color(0xFFE2E8F0), Color(0xFF94A3B8), Color(0xFF334155), Icons.Default.Receipt)
-    }
+    val (lightBg, darkTint, lightTint, icon) = resolveCategoryBadgeSpec(category, merchant)
 
     val style = LocalCardWiseVisualStyle.current
     val resolvedTint = if (isDark) darkTint else lightTint
@@ -202,13 +225,6 @@ fun CategoryIconBadge(
         )
     }
 }
-
-private data class QuadBadge(
-    val lightBg: Color,
-    val darkTint: Color,
-    val lightTint: Color,
-    val icon: ImageVector
-)
 
 @Composable
 fun ThemeOptionCard(

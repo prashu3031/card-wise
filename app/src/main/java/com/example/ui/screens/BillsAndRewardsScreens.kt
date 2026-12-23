@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -64,6 +65,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -129,19 +133,37 @@ fun BillsScreen(
 
     var statusFilter by remember { mutableStateOf("ALL") }
     var paymentDialogCard by remember { mutableStateOf<CreditCard?>(null) }
+    var selectedCalendarDay by remember { mutableStateOf<Int?>(null) }
+    val reducedMotion = com.example.ui.theme.rememberPrefersReducedMotion()
 
-    val totalStatement = cards.sumOf { GlobalCurrencyFormatter.convert(it.statementBalance, it.currency, prefCurrency, fxRates, fxRate) }
-    val totalMinDue = cards.filter { it.paymentStatus != "PAID" }
-        .sumOf { GlobalCurrencyFormatter.convert(it.minimumPaymentDue, it.currency, prefCurrency, fxRates, fxRate) }
-    val totalClearAll = cards.filter { it.paymentStatus != "PAID" }
-        .sumOf { GlobalCurrencyFormatter.convert(it.statementBalance, it.currency, prefCurrency, fxRates, fxRate) }
-    val overdueTotal = cards.filter { it.paymentStatus == "OVERDUE" }
-        .sumOf { GlobalCurrencyFormatter.convert(it.statementBalance, it.currency, prefCurrency, fxRates, fxRate) }
+    val (totalStatement, totalMinDue, totalClearAll, overdueTotal) = remember(cards, prefCurrency, fxRates, fxRate) {
+        var stmt = 0.0
+        var minDue = 0.0
+        var clearAll = 0.0
+        var overdue = 0.0
+        cards.forEach { card ->
+            val convStmt = GlobalCurrencyFormatter.convert(card.statementBalance, card.currency, prefCurrency, fxRates, fxRate)
+            stmt += convStmt
+            if (card.paymentStatus != "PAID") {
+                clearAll += convStmt
+                minDue += GlobalCurrencyFormatter.convert(card.minimumPaymentDue, card.currency, prefCurrency, fxRates, fxRate)
+            }
+            if (card.paymentStatus == "OVERDUE") {
+                overdue += convStmt
+            }
+        }
+        listOf(stmt, minDue, clearAll, overdue)
+    }
 
     val filteredCards = remember(cards, statusFilter) {
         cards.filter { statusFilter == "ALL" || it.paymentStatus == statusFilter }
             .sortedBy { it.paymentDueDate }
     }
+    val recentPayments = remember(portfolio.payments) {
+        portfolio.payments.sortedByDescending { it.paymentDate }.take(10)
+    }
+    val calendarDays = remember { (1..31).toList() }
+    val statusFilters = remember { listOf("ALL", "OVERDUE", "DUE_SOON", "PENDING", "PARTIALLY_PAID", "PAID") }
 
     Box(modifier = Modifier.fillMaxSize()) {
     LazyColumn(
@@ -290,57 +312,214 @@ fun BillsScreen(
 
                 val dueDayMap = remember(cards) { cards.groupBy { it.paymentDueDay } }
                 LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy((-4).dp),
                     contentPadding = PaddingValues(vertical = 2.dp)
                 ) {
-                    items((1..31).toList()) { day ->
+                    items(calendarDays, key = { it }) { day ->
                         val dueCards = dueDayMap[day].orEmpty()
                         val hasOverdue = dueCards.any { it.paymentStatus == "OVERDUE" }
                         val hasDue = dueCards.isNotEmpty()
+                        val isSelected = selectedCalendarDay == day
                         val badgeColor = when {
                             hasOverdue -> CrimsonError
                             hasDue -> EmeraldPrimary
                             else -> Color.Transparent
                         }
-                        Column(
+                        val activeAccent = when {
+                            hasDue -> badgeColor
+                            else -> calPalette.accent
+                        }
+                        Box(
                             modifier = Modifier
-                                .width(36.dp)
-                                .height(42.dp)
-                                .livelyInnerGlassSurface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    tintColor = if (hasDue) {
-                                        badgeColor.copy(alpha = if (style.isDark) 0.24f else 0.16f)
+                                .minimumInteractiveComponentSize()
+                                .semantics {
+                                    this.selected = isSelected
+                                    this.contentDescription = if (hasDue) {
+                                        "Day $day, ${dueCards.size} payment${if (dueCards.size == 1) "" else "s"} due"
                                     } else {
-                                        calPalette.innerSurface
+                                        "Day $day, no payments due"
+                                    }
+                                }
+                                .clickable {
+                                    selectedCalendarDay = if (isSelected) null else day
+                                }
+                                .testTag("calendar_day_$day"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .width(36.dp)
+                                    .height(42.dp)
+                                    .livelyInnerGlassSurface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        tintColor = when {
+                                            isSelected -> activeAccent.copy(alpha = if (style.isDark) 0.42f else 0.28f)
+                                            hasDue -> badgeColor.copy(alpha = if (style.isDark) 0.24f else 0.16f)
+                                            else -> calPalette.innerSurface
+                                        },
+                                        accentColor = if (isSelected || hasDue) activeAccent else calPalette.accent,
+                                        tier = if (isSelected) GlassMaterialTier.ELEVATED_GLASS else GlassMaterialTier.CLEAR_GLASS
+                                    )
+                                    .then(
+                                        if (isSelected) {
+                                            Modifier.border(1.4.dp, activeAccent, RoundedCornerShape(10.dp))
+                                        } else {
+                                            Modifier
+                                        }
+                                    ),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Text(
+                                    text = "$day",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontFamily = DisplayFontFamily,
+                                        fontSize = 12.sp,
+                                        lineHeight = 13.sp,
+                                        letterSpacing = 0.sp,
+                                        fontWeight = if (isSelected || hasDue) FontWeight.Bold else FontWeight.Medium,
+                                        fontFeatureSettings = "tnum",
+                                        platformStyle = PlatformTextStyle(includeFontPadding = false)
+                                    ),
+                                    textAlign = TextAlign.Center,
+                                    color = when {
+                                        isSelected -> activeAccent
+                                        hasDue -> badgeColor
+                                        else -> calPalette.ink.copy(alpha = 0.78f)
                                     },
-                                    accentColor = if (hasDue) badgeColor else calPalette.accent,
-                                    tier = GlassMaterialTier.CLEAR_GLASS
-                                ),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
+                                    maxLines = 1
+                                )
+                                Spacer(Modifier.height(3.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .size(5.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            when {
+                                                hasDue -> badgeColor
+                                                isSelected -> activeAccent.copy(alpha = 0.70f)
+                                                else -> Color.Transparent
+                                            }
+                                        )
+                                )
+                            }
+                        }
+                    }
+                }
+
+                AnimatedVisibility(
+                    visible = selectedCalendarDay != null,
+                    enter = com.example.ui.theme.CardWiseMotion.accordionEnter(reducedMotion),
+                    exit = com.example.ui.theme.CardWiseMotion.accordionExit(reducedMotion)
+                ) {
+                    val activeDay = selectedCalendarDay ?: return@AnimatedVisibility
+                    val dayCards = dueDayMap[activeDay].orEmpty()
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 6.dp)
+                            .livelyInnerGlassSurface(
+                                shape = RoundedCornerShape(14.dp),
+                                tintColor = calPalette.innerSurface,
+                                accentColor = if (dayCards.any { it.paymentStatus == "OVERDUE" }) CrimsonError else calPalette.accent,
+                                tier = GlassMaterialTier.FROSTED_GLASS
+                            )
+                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                            .testTag("calendar_day_detail_panel"),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "$day",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontFamily = DisplayFontFamily,
-                                    fontSize = 12.sp,
-                                    lineHeight = 13.sp,
-                                    letterSpacing = 0.sp,
-                                    fontWeight = if (hasDue) FontWeight.Bold else FontWeight.Medium,
-                                    fontFeatureSettings = "tnum",
-                                    platformStyle = PlatformTextStyle(includeFontPadding = false)
-                                ),
-                                textAlign = TextAlign.Center,
-                                color = if (hasDue) badgeColor else calPalette.ink.copy(alpha = 0.78f),
-                                maxLines = 1
+                                text = if (dayCards.isEmpty()) {
+                                    "Day $activeDay • No payments due"
+                                } else {
+                                    "Day $activeDay • ${dayCards.size} due"
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = calPalette.ink,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
                             )
-                            Spacer(Modifier.height(3.dp))
-                            Box(
+                            Text(
+                                text = "Clear",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = calPalette.accent,
                                 modifier = Modifier
-                                    .size(5.dp)
-                                    .clip(CircleShape)
-                                    .background(if (hasDue) badgeColor else Color.Transparent)
+                                    .minimumInteractiveComponentSize()
+                                    .clickable { selectedCalendarDay = null }
+                                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                                    .testTag("calendar_day_clear")
                             )
+                        }
+                        dayCards.forEach { card ->
+                            val statusTone = when (card.paymentStatus) {
+                                "OVERDUE" -> CrimsonError
+                                "PAID" -> EmeraldPrimary
+                                else -> calPalette.accent
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(statusTone)
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = formatBillCardTitle(card.bankName, card.cardName),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = calPalette.ink,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "${CardWiseEngine.formatMoney(card.statementBalance, card.currency)} • ${card.paymentStatus.replace("_", " ")}",
+                                        style = MaterialTheme.typography.labelSmall.asFinancialAmount(),
+                                        color = calPalette.subtleInk,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .clickable { paymentDialogCard = card },
+                                    contentAlignment = Alignment.CenterEnd
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .height(26.dp)
+                                            .livelyInnerGlassSurface(
+                                                shape = RoundedCornerShape(50),
+                                                tintColor = statusTone.copy(alpha = if (style.isDark) 0.28f else 0.14f),
+                                                accentColor = statusTone,
+                                                tier = GlassMaterialTier.CLEAR_GLASS
+                                            )
+                                            .padding(horizontal = 10.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = "Pay",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = statusTone,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -508,7 +687,7 @@ fun BillsScreen(
         // Status filter pills (compact Liquid Glass)
         item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(listOf("ALL", "OVERDUE", "DUE_SOON", "PENDING", "PARTIALLY_PAID", "PAID")) { status ->
+                items(statusFilters, key = { it }) { status ->
                     CardWiseFilterPill(
                         label = status.replace("_", " "),
                         selected = statusFilter == status,
@@ -698,7 +877,7 @@ fun BillsScreen(
                 onActionClick = onOpenNotifications
             )
         }
-        items(portfolio.payments.sortedByDescending { it.paymentDate }.take(10), key = { it.id }) { pay ->
+        items(recentPayments, key = { it.id }) { pay ->
             Row(
                 modifier = Modifier
                     .fillMaxWidth()

@@ -68,6 +68,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -817,23 +818,28 @@ fun CreditCard3DCarousel(
                 332.dp
             }
 
-            // Subtle ambient radial halo centered behind the active 3D card
-            Canvas(modifier = Modifier.matchParentSize()) {
-                val haloColor = if (style.isDark) {
-                    Color(0x243B82F6)
-                } else {
-                    Color(0x26BAE6FD)
-                }
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(haloColor, Color.Transparent),
-                        center = Offset(size.width * 0.48f, size.height * 0.50f),
-                        radius = size.width * 0.55f
-                    ),
-                    radius = size.width * 0.55f,
-                    center = Offset(size.width * 0.48f, size.height * 0.50f)
-                )
-            }
+            // Cached ambient radial halo centered behind the active 3D card
+            androidx.compose.foundation.layout.Spacer(
+                modifier = Modifier
+                    .matchParentSize()
+                    .drawWithCache {
+                        val haloColor = if (style.isDark) {
+                            Color(0x243B82F6)
+                        } else {
+                            Color(0x26BAE6FD)
+                        }
+                        val center = Offset(size.width * 0.48f, size.height * 0.50f)
+                        val radius = size.width * 0.55f
+                        val haloBrush = Brush.radialGradient(
+                            colors = listOf(haloColor, Color.Transparent),
+                            center = center,
+                            radius = radius
+                        )
+                        onDrawBehind {
+                            drawCircle(brush = haloBrush, radius = radius, center = center)
+                        }
+                    }
+            )
 
             LazyRow(
                 state = carouselState,
@@ -847,7 +853,7 @@ fun CreditCard3DCarousel(
                 itemsIndexed(cards, key = { _, card -> card.id }) { idx, card ->
                     val isSelected = activeCardId == card.id || (activeCardId == null && idx == 0)
 
-                    val scrollOffsetFraction by remember(carouselState, idx) {
+                    val scrollOffsetState = remember(carouselState, idx, isSelected) {
                         derivedStateOf {
                             val layoutInfo = carouselState.layoutInfo
                             val itemInfo = layoutInfo.visibleItemsInfo.firstOrNull { it.index == idx }
@@ -861,49 +867,42 @@ fun CreditCard3DCarousel(
                         }
                     }
 
-                    val absDist = abs(scrollOffsetFraction).coerceIn(0f, 1f)
-                    val targetScale = if (reducedMotion) {
-                        if (isSelected) 1.0f else 0.94f
-                    } else {
-                        1.0f - (absDist * if (style.isAppleLiquidGlass) 0.12f else 0.09f)
-                    }
-
-                    val animatedScale by animateFloatAsState(
-                        targetValue = targetScale,
-                        animationSpec = if (reducedMotion) snap() else CardWiseMotion.CardSpring,
-                        label = "card_3d_scale"
-                    )
-
-                    val targetRotationY = if (reducedMotion) {
-                        0f
-                    } else {
-                        val maxRot = if (style.isAppleLiquidGlass) 16f else 10f
-                        (-scrollOffsetFraction * maxRot).coerceIn(-18f, 18f)
-                    }
-                    val targetRotationX = if (reducedMotion || !style.isAppleLiquidGlass) {
-                        0f
-                    } else {
-                        (absDist * -3.5f)
-                    }
-                    val targetLiftDp = if (reducedMotion) {
-                        0f
-                    } else if (style.isAppleLiquidGlass) {
-                        if (isSelected) -4f + (absDist * 14f) else (absDist * 12f)
-                    } else {
-                        absDist * 9f
-                    }
-
                     Box(
                         modifier = Modifier
                             .width(cardWidth)
                             .zIndex(if (isSelected) 2f else 1f)
                             .graphicsLayer {
+                                // Read offset directly inside graphicsLayer for zero-recomposition 1:1 120Hz tracking
+                                val frac = scrollOffsetState.value
+                                val absDist = abs(frac).coerceIn(0f, 1f)
+                                val scale = if (reducedMotion) {
+                                    if (isSelected) 1.0f else 0.94f
+                                } else {
+                                    1.0f - (absDist * if (style.isAppleLiquidGlass) 0.12f else 0.09f)
+                                }
                                 cameraDistance = (if (style.isAppleLiquidGlass) 13f else 16f) * density
-                                scaleX = animatedScale
-                                scaleY = animatedScale
-                                rotationY = targetRotationY
-                                rotationX = targetRotationX
-                                translationY = targetLiftDp * density
+                                scaleX = scale
+                                scaleY = scale
+                                rotationY = if (reducedMotion) {
+                                    0f
+                                } else {
+                                    val maxRot = if (style.isAppleLiquidGlass) 16f else 10f
+                                    (-frac * maxRot).coerceIn(-18f, 18f)
+                                }
+                                rotationX = if (reducedMotion || !style.isAppleLiquidGlass) {
+                                    0f
+                                } else {
+                                    absDist * -3.5f
+                                }
+                                translationY = (
+                                    if (reducedMotion) {
+                                        0f
+                                    } else if (style.isAppleLiquidGlass) {
+                                        if (isSelected) -4f + (absDist * 14f) else (absDist * 12f)
+                                    } else {
+                                        absDist * 9f
+                                    }
+                                ) * density
                                 alpha = if (reducedMotion) 1f else (1.0f - absDist * 0.16f)
                             }
                     ) {
@@ -912,7 +911,7 @@ fun CreditCard3DCarousel(
                             showBalancesOnFace = true,
                             isSelected = isSelected,
                             walletAspectMode = true,
-                            specularShiftFraction = scrollOffsetFraction,
+                            specularShiftFraction = scrollOffsetState.value,
                             onClick = { onCardClick(idx, card) },
                             modifier = Modifier.fillMaxWidth()
                         )

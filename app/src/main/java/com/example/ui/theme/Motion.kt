@@ -75,34 +75,34 @@ import kotlinx.coroutines.launch
  * All screen transitions, card physics, chart reveals, and microinteractions derive from these constants.
  */
 object CardWiseMotion {
-    // Duration tokens
-    const val FastMs = 140
-    const val StandardMs = 240
-    const val PageMs = 310
-    const val ComplexMs = 400
-    const val ChartMs = 680
+    // Duration tokens tuned for crisp 120Hz responsiveness without dragging
+    const val FastMs = 115
+    const val StandardMs = 200
+    const val PageMs = 260
+    const val ComplexMs = 340
+    const val ChartMs = 560
 
-    // Easing curves (never linear for UI transitions)
-    val EnterEasing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)       // Crisp ease-out for entering elements
-    val ExitEasing = CubicBezierEasing(0.4f, 0f, 1f, 1f)          // Quick ease-in for exiting elements
-    val TransitionEasing = FastOutSlowInEasing                     // Symmetric ease-in-out for navigation
+    // Easing curves (smooth iOS-grade exponential deceleration, never linear)
+    val EnterEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)       // Crisp fluid ease-out for entering elements
+    val ExitEasing = CubicBezierEasing(0.32f, 0f, 0.67f, 0f)         // Tight ease-in for exiting elements
+    val TransitionEasing = CubicBezierEasing(0.25f, 0.1f, 0.25f, 1f) // Smooth symmetric curve for navigation
     val GentleDecelEasing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
 
     // Spring physics
     val CardSpring = spring<Float>(
-        dampingRatio = 0.78f,
-        stiffness = Spring.StiffnessMediumLow
-    )
-    val CardDpSpring = spring<Dp>(
-        dampingRatio = 0.78f,
-        stiffness = Spring.StiffnessMediumLow
-    )
-    val IndicatorSpring = spring<Float>(
-        dampingRatio = 0.74f,
+        dampingRatio = 0.84f,
         stiffness = Spring.StiffnessMedium
     )
+    val CardDpSpring = spring<Dp>(
+        dampingRatio = 0.84f,
+        stiffness = Spring.StiffnessMedium
+    )
+    val IndicatorSpring = spring<Float>(
+        dampingRatio = 0.78f,
+        stiffness = Spring.StiffnessMediumLow
+    )
     val ControlSpring = spring<Float>(
-        dampingRatio = 0.80f,
+        dampingRatio = 0.84f,
         stiffness = Spring.StiffnessMedium
     )
 

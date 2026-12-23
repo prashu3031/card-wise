@@ -16,6 +16,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
@@ -30,10 +31,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.BlurredEdgeTreatment
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -1233,18 +1232,20 @@ fun CardWiseTheme(
 ) {
     val systemDark = isSystemInDarkTheme()
     val resolvedOption = CardWiseThemeOption.resolve(themeMode, systemDark)
-    val visualStyle = buildVisualStyle(resolvedOption)
+    val visualStyle = remember(resolvedOption) { buildVisualStyle(resolvedOption) }
     val reducedMotion = rememberPrefersReducedMotion()
-    val colorAnimSpec = tween<Color>(durationMillis = if (reducedMotion) 0 else 260)
+    val colorAnimSpec = tween<Color>(durationMillis = if (reducedMotion) 0 else 220)
 
-    val baseScheme = when (resolvedOption) {
-        CardWiseThemeOption.PREMIUM_LIGHT -> PremiumLightColorScheme
-        CardWiseThemeOption.PREMIUM_DARK -> PremiumDarkColorScheme
-        CardWiseThemeOption.MINT_FRESH -> MintFreshColorScheme
-        CardWiseThemeOption.LIQUID_GLASS -> LiquidGlassColorScheme
-        CardWiseThemeOption.SUNSET_CORAL -> SunsetCoralColorScheme
-        CardWiseThemeOption.OCEAN_SKY -> OceanSkyColorScheme
-        CardWiseThemeOption.MIDNIGHT -> MidnightDarkColorScheme
+    val baseScheme = remember(resolvedOption) {
+        when (resolvedOption) {
+            CardWiseThemeOption.PREMIUM_LIGHT -> PremiumLightColorScheme
+            CardWiseThemeOption.PREMIUM_DARK -> PremiumDarkColorScheme
+            CardWiseThemeOption.MINT_FRESH -> MintFreshColorScheme
+            CardWiseThemeOption.LIQUID_GLASS -> LiquidGlassColorScheme
+            CardWiseThemeOption.SUNSET_CORAL -> SunsetCoralColorScheme
+            CardWiseThemeOption.OCEAN_SKY -> OceanSkyColorScheme
+            CardWiseThemeOption.MIDNIGHT -> MidnightDarkColorScheme
+        }
     }
 
     val animBg by animateColorAsState(baseScheme.background, colorAnimSpec, label = "theme_bg")
@@ -1253,13 +1254,24 @@ fun CardWiseTheme(
     val animOnSurface by animateColorAsState(baseScheme.onSurface, colorAnimSpec, label = "theme_on_surface")
     val animPrimary by animateColorAsState(baseScheme.primary, colorAnimSpec, label = "theme_primary")
 
-    val colorScheme = baseScheme.copy(
-        background = animBg,
-        onBackground = animOnBg,
-        surface = animSurface,
-        onSurface = animOnSurface,
-        primary = animPrimary
-    )
+    val colorScheme = remember(baseScheme, animBg, animOnBg, animSurface, animOnSurface, animPrimary) {
+        if (animBg == baseScheme.background &&
+            animOnBg == baseScheme.onBackground &&
+            animSurface == baseScheme.surface &&
+            animOnSurface == baseScheme.onSurface &&
+            animPrimary == baseScheme.primary
+        ) {
+            baseScheme
+        } else {
+            baseScheme.copy(
+                background = animBg,
+                onBackground = animOnBg,
+                surface = animSurface,
+                onSurface = animOnSurface,
+                primary = animPrimary
+            )
+        }
+    }
 
     val view = LocalView.current
     if (!view.isInEditMode) {
@@ -1318,107 +1330,105 @@ fun CardWiseBackdrop(
     val orbHalo by animateColorAsState(style.orbCarouselHalo, animSpec, label = "orb_halo")
     val orbBot by animateColorAsState(style.orbBottom, animSpec, label = "orb_bot")
 
-    // Restrained backdrop blur on API 31+ only on the atmospheric backdrop canvas so scrolling stays silky smooth
-    val isCrystalLiquidGlass = style.option == CardWiseThemeOption.LIQUID_GLASS
-    val blurModifier = if (style.isLiquidGlass && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        Modifier.blur(if (isCrystalLiquidGlass) 50.dp else 56.dp, edgeTreatment = BlurredEdgeTreatment.Unbounded)
-    } else {
-        Modifier
+    val bgBrush = remember(bgTop, bgUpperMid, bgLowerMid, bgBottom) {
+        Brush.verticalGradient(listOf(bgTop, bgUpperMid, bgLowerMid, bgBottom))
     }
+    val isCrystalLiquidGlass = style.option == CardWiseThemeOption.LIQUID_GLASS
 
+    // Soft multi-stop atmospheric gradients cached in drawWithCache replace the full-screen
+    // 50dp RenderEffect blur pass, preserving identical Liquid Glass depth with minimal GPU load.
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(bgTop, bgUpperMid, bgLowerMid, bgBottom)))
+            .background(bgBrush)
     ) {
-        Canvas(
+        Spacer(
             modifier = Modifier
                 .fillMaxSize()
-                .then(blurModifier)
-        ) {
-            val w = size.width
-            val h = size.height
-            // Top-left subtle ice-blue / electric-blue radial glow
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(orbTL, Color.Transparent),
-                    center = Offset(w * 0.14f, h * 0.10f),
-                    radius = w * (if (isCrystalLiquidGlass) 0.84f else 0.78f)
-                ),
-                radius = w * (if (isCrystalLiquidGlass) 0.84f else 0.78f),
-                center = Offset(w * 0.14f, h * 0.10f)
-            )
-            // Top-right gentle lavender / indigo ambient glow
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(orbTR, Color.Transparent),
-                    center = Offset(w * 0.88f, h * 0.18f),
-                    radius = w * (if (isCrystalLiquidGlass) 0.80f else 0.72f)
-                ),
-                radius = w * (if (isCrystalLiquidGlass) 0.80f else 0.72f),
-                center = Offset(w * 0.88f, h * 0.18f)
-            )
-            // Restrained radial spotlight aligned behind the 3D card carousel band
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(orbHalo, Color.Transparent),
-                    center = Offset(w * 0.50f, h * 0.34f),
-                    radius = w * (if (isCrystalLiquidGlass) 0.78f else 0.70f)
-                ),
-                radius = w * (if (isCrystalLiquidGlass) 0.78f else 0.70f),
-                center = Offset(w * 0.50f, h * 0.34f)
-            )
-            // Bottom accent orb
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(orbBot, Color.Transparent),
-                    center = Offset(w * 0.28f, h * 0.84f),
-                    radius = w * (if (isCrystalLiquidGlass) 0.82f else 0.75f)
-                ),
-                radius = w * (if (isCrystalLiquidGlass) 0.82f else 0.75f),
-                center = Offset(w * 0.28f, h * 0.84f)
-            )
+                .drawWithCache {
+                    val w = size.width
+                    val h = size.height
 
-            // Subtle sculpted optical wave & lavender depth orb for Liquid Glass so glass cards refract gentle ambient light
-            if (isCrystalLiquidGlass) {
-                val ribbonPath = Path().apply {
-                    moveTo(-w * 0.12f, h * 0.39f)
-                    cubicTo(
-                        w * 0.28f, h * 0.26f,
-                        w * 0.68f, h * 0.54f,
-                        w * 1.14f, h * 0.35f
+                    val tlCenter = Offset(w * 0.14f, h * 0.10f)
+                    val tlRadius = w * (if (isCrystalLiquidGlass) 1.05f else 0.96f)
+                    val tlBrush = Brush.radialGradient(
+                        0f to orbTL,
+                        0.45f to orbTL.copy(alpha = orbTL.alpha * 0.55f),
+                        0.78f to orbTL.copy(alpha = orbTL.alpha * 0.16f),
+                        1f to Color.Transparent,
+                        center = tlCenter,
+                        radius = tlRadius
                     )
-                    lineTo(w * 1.14f, h * 0.60f)
-                    cubicTo(
-                        w * 0.66f, h * 0.75f,
-                        w * 0.28f, h * 0.49f,
-                        -w * 0.12f, h * 0.62f
+
+                    val trCenter = Offset(w * 0.88f, h * 0.18f)
+                    val trRadius = w * (if (isCrystalLiquidGlass) 1.00f else 0.90f)
+                    val trBrush = Brush.radialGradient(
+                        0f to orbTR,
+                        0.45f to orbTR.copy(alpha = orbTR.alpha * 0.52f),
+                        0.78f to orbTR.copy(alpha = orbTR.alpha * 0.15f),
+                        1f to Color.Transparent,
+                        center = trCenter,
+                        radius = trRadius
                     )
-                    close()
+
+                    val haloCenter = Offset(w * 0.50f, h * 0.34f)
+                    val haloRadius = w * (if (isCrystalLiquidGlass) 0.98f else 0.88f)
+                    val haloBrush = Brush.radialGradient(
+                        0f to orbHalo,
+                        0.50f to orbHalo.copy(alpha = orbHalo.alpha * 0.45f),
+                        1f to Color.Transparent,
+                        center = haloCenter,
+                        radius = haloRadius
+                    )
+
+                    val botCenter = Offset(w * 0.28f, h * 0.84f)
+                    val botRadius = w * (if (isCrystalLiquidGlass) 1.02f else 0.94f)
+                    val botBrush = Brush.radialGradient(
+                        0f to orbBot,
+                        0.48f to orbBot.copy(alpha = orbBot.alpha * 0.50f),
+                        1f to Color.Transparent,
+                        center = botCenter,
+                        radius = botRadius
+                    )
+
+                    val ribbonCenter = Offset(w * 0.50f, h * 0.48f)
+                    val ribbonRadius = w * 1.15f
+                    val ribbonBrush = if (isCrystalLiquidGlass) {
+                        Brush.radialGradient(
+                            0f to Color(0x2E818CF8),
+                            0.42f to Color(0x284CC3FA),
+                            0.74f to Color(0x1438BDF8),
+                            1f to Color.Transparent,
+                            center = ribbonCenter,
+                            radius = ribbonRadius
+                        )
+                    } else null
+
+                    val depthCenter = Offset(w * 0.84f, h * 0.66f)
+                    val depthRadius = w * 0.82f
+                    val depthBrush = if (isCrystalLiquidGlass) {
+                        Brush.radialGradient(
+                            0f to Color(0x3B8B5CF6),
+                            0.45f to Color(0x2238BDF8),
+                            0.78f to Color(0x0E38BDF8),
+                            1f to Color.Transparent,
+                            center = depthCenter,
+                            radius = depthRadius
+                        )
+                    } else null
+
+                    onDrawBehind {
+                        drawCircle(brush = tlBrush, radius = tlRadius, center = tlCenter)
+                        drawCircle(brush = trBrush, radius = trRadius, center = trCenter)
+                        drawCircle(brush = haloBrush, radius = haloRadius, center = haloCenter)
+                        drawCircle(brush = botBrush, radius = botRadius, center = botCenter)
+                        if (ribbonBrush != null && depthBrush != null) {
+                            drawCircle(brush = ribbonBrush, radius = ribbonRadius, center = ribbonCenter)
+                            drawCircle(brush = depthBrush, radius = depthRadius, center = depthCenter)
+                        }
+                    }
                 }
-                drawPath(
-                    path = ribbonPath,
-                    brush = Brush.linearGradient(
-                        colors = listOf(
-                            Color(0x424CC3FA),
-                            Color(0x3D818CF8),
-                            Color(0x3638BDF8)
-                        ),
-                        start = Offset(0f, h * 0.30f),
-                        end = Offset(w, h * 0.64f)
-                    )
-                )
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(Color(0x528B5CF6), Color(0x2238BDF8), Color.Transparent),
-                        center = Offset(w * 0.84f, h * 0.66f),
-                        radius = w * 0.64f
-                    ),
-                    radius = w * 0.64f,
-                    center = Offset(w * 0.84f, h * 0.66f)
-                )
-            }
-        }
+        )
         content()
     }
 }
@@ -1456,6 +1466,9 @@ fun Modifier.pressableGlassScale(
 /**
  * Draws realistic Apple-style 3D optical glass reflections: convex dome specular catchlight,
  * diagonal crystal refraction streak, bottom-right caustic bounce, and dual-bevel glass thickness.
+ *
+ * Uses [drawWithCache] so outlines, Paths, Brushes, and Strokes are allocated once per size/shape
+ * change and replayed at 120Hz with zero per-frame allocations.
  */
 fun Modifier.appleLiquidGlassOptics(
     shape: Shape,
@@ -1463,8 +1476,13 @@ fun Modifier.appleLiquidGlassOptics(
     isInnerLayer: Boolean = false,
     isDark: Boolean = false,
     tier: GlassMaterialTier = if (isInnerLayer) GlassMaterialTier.CLEAR_GLASS else GlassMaterialTier.FROSTED_GLASS
-): Modifier = this.drawWithContent {
+): Modifier = this.drawWithCache {
     val outline = shape.createOutline(size, layoutDirection, this)
+    if (outline !is Outline.Rounded) {
+        return@drawWithCache onDrawWithContent { drawContent() }
+    }
+
+    val rr = outline.roundRect
     val lensAlpha = when {
         isDark && tier == GlassMaterialTier.ELEVATED_GLASS -> 0.11f
         isDark && tier == GlassMaterialTier.CLEAR_GLASS -> 0.09f
@@ -1472,6 +1490,12 @@ fun Modifier.appleLiquidGlassOptics(
         tier == GlassMaterialTier.ELEVATED_GLASS -> 0.64f
         tier == GlassMaterialTier.CLEAR_GLASS -> 0.56f
         else -> 0.46f
+    }
+    val streakAlpha = when {
+        isDark && tier == GlassMaterialTier.ELEVATED_GLASS -> 0.045f
+        isDark -> 0.025f
+        tier == GlassMaterialTier.ELEVATED_GLASS -> 0.26f
+        else -> 0.18f
     }
     val causticAlpha = when {
         isDark && tier == GlassMaterialTier.ELEVATED_GLASS -> 0.07f
@@ -1481,112 +1505,90 @@ fun Modifier.appleLiquidGlassOptics(
         else -> 0.24f
     }
 
-    if (outline is Outline.Rounded) {
-        val rr = outline.roundRect
-        // 1. Upper-left convex crystal dome highlight
-        drawRoundRect(
-            brush = Brush.linearGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = lensAlpha),
-                    Color.White.copy(alpha = if (isDark) 0.015f else 0.14f),
-                    Color.Transparent
-                ),
-                start = Offset(0f, 0f),
-                end = Offset(size.width * 0.68f, size.height * 0.55f)
-            ),
-            cornerRadius = rr.topLeftCornerRadius
+    val corner = rr.topLeftCornerRadius
+    val lensBrush = Brush.linearGradient(
+        colors = listOf(
+            Color.White.copy(alpha = lensAlpha),
+            Color.White.copy(alpha = if (isDark) 0.015f else 0.14f),
+            Color.Transparent
+        ),
+        start = Offset.Zero,
+        end = Offset(size.width * 0.68f, size.height * 0.55f)
+    )
+    val streakBrush = Brush.linearGradient(
+        colors = listOf(
+            Color.Transparent,
+            Color.White.copy(alpha = streakAlpha),
+            Color.Transparent
+        ),
+        start = Offset(size.width * 0.18f, 0f),
+        end = Offset(size.width * 0.85f, size.height * 0.72f)
+    )
+    val causticBrush = Brush.radialGradient(
+        colors = listOf(
+            Color.White.copy(alpha = causticAlpha),
+            if (isDark) Color(0xFFCBD5E1).copy(alpha = 0.025f) else accent.copy(alpha = 0.09f),
+            Color.Transparent
+        ),
+        center = Offset(size.width * 0.88f, size.height * 0.92f),
+        radius = maxOf(size.width, size.height) * 0.65f
+    )
+
+    val inset = if (isInnerLayer || tier == GlassMaterialTier.CLEAR_GLASS) 1.dp.toPx() else 1.45.dp.toPx()
+    val innerRr = RoundRect(
+        left = inset,
+        top = inset,
+        right = (size.width - inset).coerceAtLeast(inset),
+        bottom = (size.height - inset).coerceAtLeast(inset),
+        topLeftCornerRadius = CornerRadius(
+            (rr.topLeftCornerRadius.x - inset).coerceAtLeast(0f),
+            (rr.topLeftCornerRadius.y - inset).coerceAtLeast(0f)
+        ),
+        topRightCornerRadius = CornerRadius(
+            (rr.topRightCornerRadius.x - inset).coerceAtLeast(0f),
+            (rr.topRightCornerRadius.y - inset).coerceAtLeast(0f)
+        ),
+        bottomRightCornerRadius = CornerRadius(
+            (rr.bottomRightCornerRadius.x - inset).coerceAtLeast(0f),
+            (rr.bottomRightCornerRadius.y - inset).coerceAtLeast(0f)
+        ),
+        bottomLeftCornerRadius = CornerRadius(
+            (rr.bottomLeftCornerRadius.x - inset).coerceAtLeast(0f),
+            (rr.bottomLeftCornerRadius.y - inset).coerceAtLeast(0f)
         )
-        // 2. Diagonal glass specular sheen streak (crystal light band)
-        drawRoundRect(
-            brush = Brush.linearGradient(
-                colors = listOf(
-                    Color.Transparent,
-                    Color.White.copy(
-                        alpha = when {
-                            isDark && tier == GlassMaterialTier.ELEVATED_GLASS -> 0.045f
-                            isDark -> 0.025f
-                            tier == GlassMaterialTier.ELEVATED_GLASS -> 0.26f
-                            else -> 0.18f
-                        }
-                    ),
-                    Color.Transparent
-                ),
-                start = Offset(size.width * 0.18f, 0f),
-                end = Offset(size.width * 0.85f, size.height * 0.72f)
-            ),
-            cornerRadius = rr.topLeftCornerRadius
-        )
-        // 3. Bottom-right optical caustic refraction bounce
-        drawRoundRect(
-            brush = Brush.radialGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = causticAlpha),
-                    if (isDark) Color(0xFFCBD5E1).copy(alpha = 0.025f) else accent.copy(alpha = 0.09f),
-                    Color.Transparent
-                ),
-                center = Offset(size.width * 0.88f, size.height * 0.92f),
-                radius = maxOf(size.width, size.height) * 0.65f
-            ),
-            cornerRadius = rr.topLeftCornerRadius
-        )
+    )
+    val innerPath = Path().apply { addRoundRect(innerRr) }
+    val rimStartAlpha = when {
+        isDark && tier == GlassMaterialTier.ELEVATED_GLASS -> 0.24f
+        isDark -> 0.17f
+        tier == GlassMaterialTier.ELEVATED_GLASS -> 0.98f
+        tier == GlassMaterialTier.CLEAR_GLASS -> 0.92f
+        else -> 0.88f
     }
+    val rimEndAlpha = when {
+        isDark && tier == GlassMaterialTier.ELEVATED_GLASS -> 0.11f
+        isDark -> 0.08f
+        tier == GlassMaterialTier.ELEVATED_GLASS -> 0.72f
+        else -> 0.56f
+    }
+    val rimBrush = Brush.linearGradient(
+        colors = listOf(
+            Color.White.copy(alpha = rimStartAlpha),
+            Color.White.copy(alpha = if (isDark) 0.025f else 0.18f),
+            if (isDark) Color(0xFFCBD5E1).copy(alpha = 0.09f) else Color(0xFF1E3A8A).copy(alpha = 0.14f),
+            Color.White.copy(alpha = rimEndAlpha)
+        ),
+        start = Offset.Zero,
+        end = Offset(size.width, size.height)
+    )
+    val rimStroke = Stroke(width = if (isInnerLayer) 0.9.dp.toPx() else 1.2.dp.toPx())
 
-    drawContent()
-
-    if (outline is Outline.Rounded) {
-        val rr = outline.roundRect
-        val inset = if (isInnerLayer || tier == GlassMaterialTier.CLEAR_GLASS) 1.dp.toPx() else 1.45.dp.toPx()
-        val innerRr = RoundRect(
-            left = inset,
-            top = inset,
-            right = (size.width - inset).coerceAtLeast(inset),
-            bottom = (size.height - inset).coerceAtLeast(inset),
-            topLeftCornerRadius = CornerRadius(
-                (rr.topLeftCornerRadius.x - inset).coerceAtLeast(0f),
-                (rr.topLeftCornerRadius.y - inset).coerceAtLeast(0f)
-            ),
-            topRightCornerRadius = CornerRadius(
-                (rr.topRightCornerRadius.x - inset).coerceAtLeast(0f),
-                (rr.topRightCornerRadius.y - inset).coerceAtLeast(0f)
-            ),
-            bottomRightCornerRadius = CornerRadius(
-                (rr.bottomRightCornerRadius.x - inset).coerceAtLeast(0f),
-                (rr.bottomRightCornerRadius.y - inset).coerceAtLeast(0f)
-            ),
-            bottomLeftCornerRadius = CornerRadius(
-                (rr.bottomLeftCornerRadius.x - inset).coerceAtLeast(0f),
-                (rr.bottomLeftCornerRadius.y - inset).coerceAtLeast(0f)
-            )
-        )
-        val innerPath = Path().apply { addRoundRect(innerRr) }
-        val rimStartAlpha = when {
-            isDark && tier == GlassMaterialTier.ELEVATED_GLASS -> 0.24f
-            isDark -> 0.17f
-            tier == GlassMaterialTier.ELEVATED_GLASS -> 0.98f
-            tier == GlassMaterialTier.CLEAR_GLASS -> 0.92f
-            else -> 0.88f
-        }
-        val rimEndAlpha = when {
-            isDark && tier == GlassMaterialTier.ELEVATED_GLASS -> 0.11f
-            isDark -> 0.08f
-            tier == GlassMaterialTier.ELEVATED_GLASS -> 0.72f
-            else -> 0.56f
-        }
-        // 3D Glass thickness bevel: crisp specular top-left rim + subtle dark-blue glass lip bottom-right
-        drawPath(
-            path = innerPath,
-            brush = Brush.linearGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = rimStartAlpha),
-                    Color.White.copy(alpha = if (isDark) 0.025f else 0.18f),
-                    if (isDark) Color(0xFFCBD5E1).copy(alpha = 0.09f) else Color(0xFF1E3A8A).copy(alpha = 0.14f),
-                    if (isDark) Color.White.copy(alpha = rimEndAlpha) else Color.White.copy(alpha = rimEndAlpha)
-                ),
-                start = Offset(0f, 0f),
-                end = Offset(size.width, size.height)
-            ),
-            style = Stroke(width = if (isInnerLayer) 0.9.dp.toPx() else 1.2.dp.toPx())
-        )
+    onDrawWithContent {
+        drawRoundRect(brush = lensBrush, cornerRadius = corner)
+        drawRoundRect(brush = streakBrush, cornerRadius = corner)
+        drawRoundRect(brush = causticBrush, cornerRadius = corner)
+        drawContent()
+        drawPath(path = innerPath, brush = rimBrush, style = rimStroke)
     }
 }
 
@@ -1689,6 +1691,20 @@ fun Modifier.livelyTintedGlassSurface(
     } else {
         borderWidth
     }
+    val fillBrush = remember(palette.gradient) {
+        Brush.linearGradient(
+            colors = palette.gradient,
+            start = Offset(0f, 0f),
+            end = Offset(750f, 650f)
+        )
+    }
+    val borderBrush = remember(palette.borderColors) {
+        Brush.linearGradient(
+            colors = palette.borderColors,
+            start = Offset(0f, 0f),
+            end = Offset(750f, 650f)
+        )
+    }
     val base = this
         .shadow(
             elevation = resolvedElevation,
@@ -1697,21 +1713,11 @@ fun Modifier.livelyTintedGlassSurface(
             spotColor = palette.shadowColor
         )
         .clip(shape)
-        .background(
-            Brush.linearGradient(
-                colors = palette.gradient,
-                start = Offset(0f, 0f),
-                end = Offset(750f, 650f)
-            )
-        )
+        .background(fillBrush)
         .background(style.cardHighlightBrush)
         .border(
             width = resolvedBorderWidth,
-            brush = Brush.linearGradient(
-                colors = palette.borderColors,
-                start = Offset(0f, 0f),
-                end = Offset(750f, 650f)
-            ),
+            brush = borderBrush,
             shape = shape
         )
 
@@ -1745,45 +1751,49 @@ fun Modifier.livelyInnerGlassSurface(
             .border(0.8.dp, resolvedAccent.copy(alpha = if (style.isDark) 0.22f else 0.14f), shape)
     }
 
-    val glassFill = if (style.isDark) {
-        val baseDark = tintColor ?: Color(0xFF171C24)
-        Brush.linearGradient(
-            colors = listOf(
-                Color(0xFF222A35).copy(alpha = if (tier == GlassMaterialTier.CLEAR_GLASS) 0.72f else 0.82f),
-                baseDark.copy(alpha = if (tier == GlassMaterialTier.CLEAR_GLASS) 0.66f else 0.76f),
-                Color(0xFF141820).copy(alpha = if (tier == GlassMaterialTier.CLEAR_GLASS) 0.72f else 0.82f)
-            ),
-            start = Offset(0f, 0f),
-            end = Offset(420f, 360f)
-        )
-    } else {
-        Brush.linearGradient(
-            colors = listOf(
-                Color.White.copy(alpha = if (tier == GlassMaterialTier.CLEAR_GLASS) 0.72f else 0.82f),
-                (tintColor ?: Color(0xFFF3F7FE)).copy(alpha = if (tier == GlassMaterialTier.CLEAR_GLASS) 0.56f else 0.68f),
-                Color.White.copy(alpha = if (tier == GlassMaterialTier.CLEAR_GLASS) 0.68f else 0.78f)
-            ),
-            start = Offset(0f, 0f),
-            end = Offset(420f, 360f)
-        )
+    val glassFill = remember(style.isDark, tintColor, tier) {
+        if (style.isDark) {
+            val baseDark = tintColor ?: Color(0xFF171C24)
+            Brush.linearGradient(
+                colors = listOf(
+                    Color(0xFF222A35).copy(alpha = if (tier == GlassMaterialTier.CLEAR_GLASS) 0.72f else 0.82f),
+                    baseDark.copy(alpha = if (tier == GlassMaterialTier.CLEAR_GLASS) 0.66f else 0.76f),
+                    Color(0xFF141820).copy(alpha = if (tier == GlassMaterialTier.CLEAR_GLASS) 0.72f else 0.82f)
+                ),
+                start = Offset(0f, 0f),
+                end = Offset(420f, 360f)
+            )
+        } else {
+            Brush.linearGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = if (tier == GlassMaterialTier.CLEAR_GLASS) 0.72f else 0.82f),
+                    (tintColor ?: Color(0xFFF3F7FE)).copy(alpha = if (tier == GlassMaterialTier.CLEAR_GLASS) 0.56f else 0.68f),
+                    Color.White.copy(alpha = if (tier == GlassMaterialTier.CLEAR_GLASS) 0.68f else 0.78f)
+                ),
+                start = Offset(0f, 0f),
+                end = Offset(420f, 360f)
+            )
+        }
     }
 
-    val borderBrush = if (style.isDark) {
-        Brush.linearGradient(
-            colors = listOf(
-                Color.White.copy(alpha = 0.24f),
-                Color(0xFF94A3B8).copy(alpha = 0.16f),
-                Color.White.copy(alpha = 0.10f)
+    val borderBrush = remember(style.isDark, resolvedAccent) {
+        if (style.isDark) {
+            Brush.linearGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.24f),
+                    Color(0xFF94A3B8).copy(alpha = 0.16f),
+                    Color.White.copy(alpha = 0.10f)
+                )
             )
-        )
-    } else {
-        Brush.linearGradient(
-            colors = listOf(
-                Color.White.copy(alpha = 0.98f),
-                resolvedAccent.copy(alpha = 0.30f),
-                Color.White.copy(alpha = 0.86f)
+        } else {
+            Brush.linearGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.98f),
+                    resolvedAccent.copy(alpha = 0.30f),
+                    Color.White.copy(alpha = 0.86f)
+                )
             )
-        )
+        }
     }
 
     // Nested glass wells sit flush inside frosted cards without casting a dark shadow band through translucent content.

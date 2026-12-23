@@ -44,7 +44,8 @@ data class MerchantClassificationResult(
 
 object ExpenseIntelligenceEngine {
 
-    private val isoFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+    private val isoFormatThreadLocal = ThreadLocal.withInitial { SimpleDateFormat("yyyy-MM-dd", Locale.US) }
+    private val isoFormat: SimpleDateFormat get() = isoFormatThreadLocal.get()!!
     private val monthLabelFormat = SimpleDateFormat("MMM ''yy", Locale.US)
     private val ymParseFormat = SimpleDateFormat("yyyy-MM", Locale.US)
 
@@ -343,20 +344,31 @@ object ExpenseIntelligenceEngine {
     fun detectDuplicatePairs(transactions: List<CardTransaction>): List<DuplicateTransactionPair> {
         val active = transactions.filter { !it.deletedAudit && it.alertStatus != "DISMISSED" && it.alertStatus != "LEGITIMATE" }
             .sortedByDescending { it.transactionDate }
+        val fmt = isoFormat
+        val epochMs = LongArray(active.size) { idx ->
+            runCatching { fmt.parse(active[idx].transactionDate)?.time ?: Long.MIN_VALUE }.getOrDefault(Long.MIN_VALUE)
+        }
+        val maxWindowMs = TimeUnit.DAYS.toMillis(4L)
         val pairs = mutableListOf<DuplicateTransactionPair>()
         val used = mutableSetOf<String>()
         for (i in active.indices) {
             val a = active[i]
+            val tA = epochMs[i]
+            if (tA == Long.MIN_VALUE) continue
             for (j in i + 1 until active.size) {
+                val tB = epochMs[j]
+                if (tB == Long.MIN_VALUE) continue
+                // active is sorted descending by ISO date; stop inner scan once outside the 3-day window.
+                if (tA - tB > maxWindowMs) break
                 val b = active[j]
                 if (a.cardId != b.cardId) continue
                 if (abs(a.amount - b.amount) >= 0.01) continue
-                val days = daysBetween(a.transactionDate, b.transactionDate)
+                val days = TimeUnit.MILLISECONDS.toDays(abs(tA - tB))
                 if (days > 3L) continue
                 val merchMatch = a.merchant.equals(b.merchant, ignoreCase = true) ||
                     merchantTokenOverlap(a.merchant, b.merchant)
                 if (!merchMatch) continue
-                val pairKey = listOf(a.id, b.id).sorted().joinToString("|")
+                val pairKey = if (a.id <= b.id) "${a.id}|${b.id}" else "${b.id}|${a.id}"
                 if (!used.add(pairKey)) continue
 
                 val isPendingPosted = a.pendingStatus != b.pendingStatus

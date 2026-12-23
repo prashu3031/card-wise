@@ -198,7 +198,8 @@ fun StaggeredTransactionRowItem(
 ) {
     val reducedMotion = rememberPrefersReducedMotion()
     val shouldAnimate = remember(txId) {
-        !reducedMotion && seenTxIds.add(txId)
+        val newlySeen = seenTxIds.add(txId)
+        !reducedMotion && newlySeen && index < 8
     }
 
     if (!shouldAnimate) {

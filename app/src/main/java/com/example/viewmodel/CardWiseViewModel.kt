@@ -3,6 +3,7 @@ package com.example.viewmodel
 import android.content.Context
 import android.net.Uri
 import android.util.Log
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.ai.CardWebMetadata
@@ -67,6 +68,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -82,6 +85,7 @@ import java.util.UUID
 
 private const val TAG = "CardWiseVM"
 
+@Immutable
 data class CardWiseUiState(
     val isLoading: Boolean = true,
     val isDemoMode: Boolean = false,
@@ -348,13 +352,31 @@ class CardWiseViewModel(
         Triple(fx, refreshing, dashFilter)
     }
 
-    private val portfolioAndTickFlow = combine(
+    private val reconciledPortfoliosFlow = combine(
         livePortfolioFlow,
         _demoData,
         _customStoreTick,
+        _isDemoMode
+    ) { live, demo, _, isDemo ->
+        val rawPortfolio = if (isDemo) demo else live
+        val ownerId = if (isDemo) "demo" else currentUserId
+        val reconciledCards = rawPortfolio.cards.map { card ->
+            RewardCalculationEngine.reconcileCardWithCatalog(
+                card = card,
+                customConfig = customizationStore.getConfig(ownerId, card.id)
+            )
+        }
+        val reconciledPortfolio = rawPortfolio.copy(cards = reconciledCards)
+        Triple(reconciledPortfolio, live.cards.isNotEmpty(), isDemo)
+    }
+        .flowOn(Dispatchers.Default)
+        .distinctUntilChanged()
+
+    private val portfolioAndTickFlow = combine(
+        reconciledPortfoliosFlow,
         fxBundleFlow
-    ) { live, demo, _, fxTriple ->
-        Quadruple(live, demo, fxTriple.first, fxTriple.second to fxTriple.third)
+    ) { reconciledTriple, fxTriple ->
+        Quadruple(reconciledTriple.first, reconciledTriple.second, reconciledTriple.third, fxTriple)
     }
 
     val uiState: StateFlow<CardWiseUiState> = combine(
@@ -363,41 +385,33 @@ class CardWiseViewModel(
         auxFlow,
         expenseUiFlow
     ) { portfolioTuple, meta, aux, expUi ->
-        val live = portfolioTuple.first
-        val demo = portfolioTuple.second
-        val fxSnapshot = portfolioTuple.third
-        val isRefreshingFx = portfolioTuple.fourth.first
-        val dashFilter = portfolioTuple.fourth.second
+        val reconciledPortfolio = portfolioTuple.first
+        val liveHasCards = portfolioTuple.second
+        val fxTriple = portfolioTuple.fourth
+        val fxSnapshot = fxTriple.first
+        val isRefreshingFx = fxTriple.second
+        val dashFilter = fxTriple.third
 
-        val rawPortfolio = if (meta.isDemoMode) demo else live
-        val ownerId = if (meta.isDemoMode) "demo" else currentUserId
-        val reconciledCards = rawPortfolio.cards.map { card ->
-            RewardCalculationEngine.reconcileCardWithCatalog(
-                card = card,
-                customConfig = customizationStore.getConfig(ownerId, card.id)
-            )
-        }
-        if (!meta.isDemoMode && reconciledCards.isNotEmpty()) {
-            syncMissingBenefitsForLiveCards(reconciledCards, rawPortfolio.benefits)
+        if (!meta.isDemoMode && reconciledPortfolio.cards.isNotEmpty()) {
+            syncMissingBenefitsForLiveCards(reconciledPortfolio.cards, reconciledPortfolio.benefits)
         }
         val effectiveTheme = aux.optimisticThemeMode ?: when {
-            !ThemePreferences.hasExplicitThemeChoice(appContext) && rawPortfolio.profile.themeMode == "MINTDAY" ->
+            !ThemePreferences.hasExplicitThemeChoice(appContext) && reconciledPortfolio.profile.themeMode == "MINTDAY" ->
                 ThemePreferences.DEFAULT_THEME_MODE
-            rawPortfolio.profile.themeMode.isBlank() -> ThemePreferences.DEFAULT_THEME_MODE
-            else -> rawPortfolio.profile.themeMode
+            reconciledPortfolio.profile.themeMode.isBlank() -> ThemePreferences.DEFAULT_THEME_MODE
+            else -> reconciledPortfolio.profile.themeMode
         }
-        val activePortfolio = rawPortfolio.copy(
-            profile = if (effectiveTheme != rawPortfolio.profile.themeMode) {
-                rawPortfolio.profile.copy(themeMode = effectiveTheme)
-            } else {
-                rawPortfolio.profile
-            },
-            cards = reconciledCards
-        )
+        val activePortfolio = if (effectiveTheme != reconciledPortfolio.profile.themeMode) {
+            reconciledPortfolio.copy(
+                profile = reconciledPortfolio.profile.copy(themeMode = effectiveTheme)
+            )
+        } else {
+            reconciledPortfolio
+        }
         CardWiseUiState(
             isLoading = false,
             isDemoMode = meta.isDemoMode,
-            liveHasCards = live.cards.isNotEmpty(),
+            liveHasCards = liveHasCards,
             currentDestination = meta.destination,
             portfolio = activePortfolio,
             errorMessage = meta.errorMessage,

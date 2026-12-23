@@ -357,12 +357,7 @@ fun OverviewScreen(
         // Dynamic, User-Ordered Command Center Widgets
         items(visibleWidgetConfigs, key = { it.id.name }) { cfg ->
             val isExpanded = cfg.style == HomeWidgetStyle.EXPANDED
-            AnimatedVisibility(
-                visible = true,
-                enter = if (reducedMotion) fadeIn(tween(0))
-                else fadeIn(tween(CardWiseMotion.StandardMs)) + slideInVertically(tween(CardWiseMotion.StandardMs)) { it / 12 }
-            ) {
-                when (cfg.id) {
+            when (cfg.id) {
                     HomeWidgetId.FINANCIAL_OVERVIEW -> {
                         Box(modifier = Modifier.padding(horizontal = 16.dp)) {
                             HomeCompactFinancialOverview(
@@ -516,7 +511,6 @@ fun OverviewScreen(
                             )
                         }
                     }
-                }
             }
         }
     }

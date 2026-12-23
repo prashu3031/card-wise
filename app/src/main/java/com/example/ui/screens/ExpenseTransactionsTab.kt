@@ -78,8 +78,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -213,8 +216,17 @@ fun ExpenseTransactionsTab(
         }
     }
 
-    val duplicatePairs = remember(displayTransactions) {
-        ExpenseIntelligenceEngine.detectDuplicatePairs(displayTransactions)
+    val duplicatePairs by produceState(
+        initialValue = emptyList(),
+        key1 = displayTransactions
+    ) {
+        value = if (displayTransactions.size <= 25) {
+            ExpenseIntelligenceEngine.detectDuplicatePairs(displayTransactions)
+        } else {
+            withContext(Dispatchers.Default) {
+                ExpenseIntelligenceEngine.detectDuplicatePairs(displayTransactions)
+            }
+        }
     }
 
     val summaryMetrics = remember(displayTransactions, displayCurrency, uiState.fxSnapshot.ratesFromUsd, profile.usdToInrRate, style.isDark) {

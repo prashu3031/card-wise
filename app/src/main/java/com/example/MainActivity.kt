@@ -116,9 +116,11 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -202,8 +204,10 @@ import com.example.ui.theme.CardWiseMotion
 import com.example.ui.theme.CardWiseTheme
 import com.example.ui.theme.CardWiseThemeOption
 import com.example.ui.theme.DisplayFontFamily
+import com.example.ui.theme.DisplayPerformanceController
 import com.example.ui.theme.GlassMaterialTier
 import com.example.ui.theme.LocalCardWiseVisualStyle
+import com.example.ui.theme.LocalDisplayRefreshRateHz
 import com.example.ui.theme.appleLiquidGlassOptics
 import com.example.ui.theme.drawerFrostedContainerColor
 import com.example.ui.theme.drawerScrimColor
@@ -221,12 +225,17 @@ import kotlinx.coroutines.launch
 
 class MainActivity : FragmentActivity() {
     private var pendingExternalDestination by mutableStateOf<CardWiseDestination?>(null)
+    private var activeRefreshRateHz by mutableFloatStateOf(60f)
+    private var displayPerfController: DisplayPerformanceController? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // CRITICAL: Initialize Firebase App Check before any Firebase AI or ViewModel access
         configureAppCheck(this, intent)
         extractExternalDestination(intent)
+        displayPerfController = DisplayPerformanceController(this) { hz ->
+            activeRefreshRateHz = hz
+        }.also { it.start() }
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.auto(
                 android.graphics.Color.TRANSPARENT,
@@ -239,11 +248,24 @@ class MainActivity : FragmentActivity() {
         )
 
         setContent {
-            CardWiseRootApp(
-                externalDestination = pendingExternalDestination,
-                onConsumedExternalDestination = { pendingExternalDestination = null }
-            )
+            CompositionLocalProvider(LocalDisplayRefreshRateHz provides activeRefreshRateHz) {
+                CardWiseRootApp(
+                    externalDestination = pendingExternalDestination,
+                    onConsumedExternalDestination = { pendingExternalDestination = null }
+                )
+            }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        displayPerfController?.refresh()
+    }
+
+    override fun onDestroy() {
+        displayPerfController?.stop()
+        displayPerfController = null
+        super.onDestroy()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -610,6 +632,7 @@ internal fun CardWiseAppShell(
     val destinationListStates = remember {
         CardWiseDestination.entries.associateWith { LazyListState() }
     }
+    val saveableStateHolder = rememberSaveableStateHolder()
 
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -872,7 +895,9 @@ internal fun CardWiseAppShell(
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
                         )
 
-                        val groups = listOf("Core", "Intelligence", "Rewards", "Insights", "Portfolio", "Account")
+                        val groups = remember {
+                            listOf("Core", "Intelligence", "Rewards", "Insights", "Portfolio", "Account")
+                        }
                         groups.forEach { group ->
                             Text(
                                 text = group.uppercase(),
@@ -1161,6 +1186,7 @@ internal fun CardWiseAppShell(
                                 } else {
                                     AnimatedContent(
                                         targetState = uiState.currentDestination,
+                                        contentKey = { it.name },
                                         transitionSpec = {
                                             CardWiseMotion.pageSlideTransform(
                                                 isForward = uiState.navIsForward,
@@ -1170,6 +1196,7 @@ internal fun CardWiseAppShell(
                                         },
                                         label = "primary_destination_transition"
                                     ) { targetDest ->
+                                        saveableStateHolder.SaveableStateProvider(key = targetDest.name) {
                                         when (targetDest) {
                                             CardWiseDestination.OVERVIEW -> OverviewScreen(
                                                 uiState = uiState,
@@ -1348,6 +1375,7 @@ internal fun CardWiseAppShell(
                                                 onClearManualFx = actions.onClearManualFx,
                                                 onExportJson = actions.onExportJson
                                             )
+                                        }
                                         }
                                     }
                                 }
@@ -1551,6 +1579,14 @@ private fun FloatingPillBottomDock(
         contentAlignment = Alignment.Center
     ) {
         val compactDock = maxWidth < 360.dp
+        val dockTopSheen = remember(style.isDark) {
+            Brush.verticalGradient(
+                listOf(
+                    Color.White.copy(alpha = if (style.isDark) 0.06f else 0.36f),
+                    Color.Transparent
+                )
+            )
+        }
         Row(
             modifier = Modifier
                 .widthIn(max = 520.dp)
@@ -1567,14 +1603,7 @@ private fun FloatingPillBottomDock(
                 )
                 .clip(dockShape)
                 .background(style.navDockFillBrush)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color.White.copy(alpha = if (style.isDark) 0.06f else 0.36f),
-                            Color.Transparent
-                        )
-                    )
-                )
+                .background(dockTopSheen)
                 .border(
                     width = if (style.isAppleLiquidGlass) 1.25.dp else 1.1.dp,
                     brush = style.navDockBorderBrush,
@@ -1642,12 +1671,14 @@ private fun FloatingPillBottomDock(
                         )
                         .clip(CircleShape)
                         .background(
-                            Brush.linearGradient(
-                                listOf(
-                                    style.centerActionBg,
-                                    style.centerActionBg.copy(alpha = 0.88f)
+                            remember(style.centerActionBg) {
+                                Brush.linearGradient(
+                                    listOf(
+                                        style.centerActionBg,
+                                        style.centerActionBg.copy(alpha = 0.88f)
+                                    )
                                 )
-                            )
+                            }
                         )
                         .border(
                             width = if (style.isAppleLiquidGlass) 1.3.dp else 1.1.dp,
@@ -1743,20 +1774,22 @@ private fun DockNavItem(
 
     val itemShape = RoundedCornerShape(22.dp)
     val dropletModifier = if (selected && isAppleGlass) {
-        val dropletGradient = if (style.isDark) {
-            Brush.verticalGradient(
-                listOf(
-                    darkActiveBlue.copy(alpha = 0.24f),
-                    animatedBg
+        val dropletGradient = remember(style.isDark, darkActiveBlue, animatedBg) {
+            if (style.isDark) {
+                Brush.verticalGradient(
+                    listOf(
+                        darkActiveBlue.copy(alpha = 0.24f),
+                        animatedBg
+                    )
                 )
-            )
-        } else {
-            Brush.verticalGradient(
-                listOf(
-                    Color.White.copy(alpha = 0.80f),
-                    animatedBg
+            } else {
+                Brush.verticalGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.80f),
+                        animatedBg
+                    )
                 )
-            )
+            }
         }
         Modifier
             .shadow(

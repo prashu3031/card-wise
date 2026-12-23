@@ -6,8 +6,10 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.OpenableColumns
 import android.provider.Settings
 import android.view.WindowManager
+import java.io.File
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.activity.SystemBarStyle
@@ -153,6 +155,8 @@ import com.example.auth.authStateFlow
 import com.example.auth.signOutUser
 import com.example.data.CardWiseRepository
 import com.example.data.ThemePreferences
+import com.example.domain.CardArtworkCropConfig
+import com.example.domain.CardArtworkMode
 import com.example.domain.RewardCurrency
 import com.example.firebase.configureAppCheck
 import com.example.localization.LocalCardWiseStrings
@@ -164,6 +168,7 @@ import com.example.model.CardWiseDestination
 import com.example.model.CreditCard
 import com.example.model.DashboardPortfolioFilter
 import com.example.model.FamilyMember
+import com.example.model.PaymentRecord
 import com.example.model.ReminderItem
 import com.example.model.StatementSummaryEdits
 import com.example.model.SubscriptionItem
@@ -195,6 +200,13 @@ import com.example.ui.screens.SpendingAnalyticsScreen
 import com.example.ui.screens.SubscriptionsScreen
 import com.example.ui.screens.TransactionAlertsScreen
 import com.example.ui.screens.TravelWalletScreen
+import com.example.ai.ExtractedReceiptDraft
+import com.example.ui.components.ExpenseEntryMode
+import com.example.ui.components.QuickAddAction
+import com.example.ui.components.QuickAddBottomSheet
+import com.example.ui.components.QuickAddExpenseSheet
+import com.example.ui.components.QuickAddPaymentSheet
+import com.example.ui.components.ScanReceiptChooserSheet
 import com.example.ui.components.ThemeOptionCard
 import com.example.ui.screens.WelcomeBonusTrackerScreen
 import com.example.ui.theme.AnimatedModalBody
@@ -477,9 +489,22 @@ private fun AuthenticatedCardWiseApp(
             },
             onResetProductDefaults = viewModel::resetCardToVerifiedDefaults,
             onSetCustomBackground = viewModel::setCardCustomBackground,
+            onSaveCustomArtwork = viewModel::saveCardCustomArtwork,
+            onSetArtworkMode = viewModel::setCardArtworkMode,
+            onSetArtworkVariant = viewModel::setCardArtworkVariant,
             onClearCustomBackground = viewModel::clearCardCustomBackground,
             onOpenCardTransactions = viewModel::openTransactionsForCard,
-            onRecordPayment = viewModel::recordPayment,
+            onRecordPayment = { card, amt, type, ref -> viewModel.recordPayment(card, amt, type, ref) },
+            onRecordQuickPayment = { card, amt, type, ref, date, method, notes ->
+                viewModel.recordPayment(card, amt, type, ref, date, method, notes)
+            },
+            onRecordBillPayment = { card, amt, type, ref, date, method, notes, status ->
+                viewModel.recordPayment(card, amt, type, ref, date, method, notes, status)
+            },
+            onUpdatePaymentRecord = viewModel::updatePaymentRecord,
+            onDeletePaymentRecord = viewModel::deletePaymentRecord,
+            onResyncPaymentAlerts = viewModel::resyncDevicePaymentAlarms,
+            onScanReceiptBitmap = viewModel::scanReceiptBitmap,
             getCustomRulesSummary = viewModel::getCardCustomRulesSummary,
             onEnableNotifications = requestNotificationPermission,
             onSendTestNotification = viewModel::sendTestPaymentNotification,
@@ -557,9 +582,20 @@ data class CardWiseShellActions(
     val onSaveProductOverride: (CreditCard, Double, String, RewardCurrency, Double, Double, Double, Double, Double, Double, Double, String, String) -> Unit = { _, _, _, _, _, _, _, _, _, _, _, _, _ -> },
     val onResetProductDefaults: (CreditCard) -> Unit = {},
     val onSetCustomBackground: (CreditCard, Uri) -> Unit = { _, _ -> },
+    val onSaveCustomArtwork: (CreditCard, Uri, CardArtworkCropConfig, File?, (Boolean) -> Unit) -> Unit = { _, _, _, _, cb -> cb(false) },
+    val onSetArtworkMode: (CreditCard, CardArtworkMode) -> Unit = { _, _ -> },
+    val onSetArtworkVariant: (CreditCard, String) -> Unit = { _, _ -> },
     val onClearCustomBackground: (CreditCard) -> Unit = {},
     val onOpenCardTransactions: (String) -> Unit = {},
     val onRecordPayment: (CreditCard, Double, String, String) -> Unit = { _, _, _, _ -> },
+    val onRecordQuickPayment: (CreditCard, Double, String, String, String, String, String) -> Unit = { _, _, _, _, _, _, _ -> },
+    val onRecordBillPayment: (CreditCard, Double, String, String, String, String, String, String) -> Unit = { _, _, _, _, _, _, _, _ -> },
+    val onUpdatePaymentRecord: (PaymentRecord, String, String, String, String, String) -> Unit = { _, _, _, _, _, _ -> },
+    val onDeletePaymentRecord: (PaymentRecord) -> Unit = {},
+    val onResyncPaymentAlerts: () -> Unit = {},
+    val onScanReceiptBitmap: suspend (android.graphics.Bitmap) -> Result<ExtractedReceiptDraft> = {
+        Result.failure(IllegalStateException("Receipt scanning is unavailable."))
+    },
     val getCustomRulesSummary: (String) -> String? = { null },
     val onEnableNotifications: () -> Unit = {},
     val onSendTestNotification: () -> Unit = {},
@@ -604,6 +640,7 @@ internal fun CardWiseAppShell(
     drawerState: androidx.compose.material3.DrawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
 ) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
 
     // Intercept system back to return through internal screen history to Overview
     BackHandler(enabled = drawerState.isOpen || uiState.currentDestination != CardWiseDestination.OVERVIEW) {
@@ -619,7 +656,41 @@ internal fun CardWiseAppShell(
     }
 
     var showThemeDialog by remember { mutableStateOf(false) }
-    var showQuickAddDialog by remember { mutableStateOf(false) }
+    var showQuickAddSheet by remember { mutableStateOf(false) }
+    var activeQuickFlow by remember { mutableStateOf<QuickAddAction?>(null) }
+    var pendingReceiptDraft by remember { mutableStateOf<ExtractedReceiptDraft?>(null) }
+    var pendingReceiptUri by remember { mutableStateOf<Uri?>(null) }
+
+    val quickStatementPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            try {
+                val contentResolver = context.contentResolver
+                val mime = contentResolver.getType(uri) ?: "application/octet-stream"
+                var fileName = "statement"
+                contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                    val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (cursor.moveToFirst() && idx >= 0) {
+                        fileName = cursor.getString(idx) ?: "statement"
+                    }
+                }
+                val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                if (bytes != null && bytes.isNotEmpty()) {
+                    actions.onAnalyzeStatement(fileName, mime, bytes)
+                    if (uiState.currentDestination != CardWiseDestination.CARDS &&
+                        uiState.currentDestination != CardWiseDestination.EXPENSE_TRACKER
+                    ) {
+                        actions.onNavigate(CardWiseDestination.CARDS)
+                    }
+                } else {
+                    actions.onStatementReadError("The selected file appears to be empty.")
+                }
+            } catch (e: Exception) {
+                actions.onStatementReadError("Could not read statement: ${e.localizedMessage ?: "Permission or format error"}")
+            }
+        }
+    }
 
     val primaryDestinations = remember {
         listOf(
@@ -634,7 +705,6 @@ internal fun CardWiseAppShell(
     }
     val saveableStateHolder = rememberSaveableStateHolder()
 
-    val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val remoteBiometricEnabled = uiState.portfolio.profile.biometricLockEnabled
     val localBiometricEnabled = remember(remoteBiometricEnabled) {
@@ -1120,7 +1190,7 @@ internal fun CardWiseAppShell(
                                 FloatingPillBottomDock(
                                     currentDestination = uiState.currentDestination,
                                     onSelectDestination = actions.onNavigate,
-                                    onCenterAction = { showQuickAddDialog = true }
+                                    onCenterAction = { showQuickAddSheet = true }
                                 )
                             }
                         }
@@ -1232,9 +1302,14 @@ internal fun CardWiseAppShell(
                                                 onSaveProductOverride = actions.onSaveProductOverride,
                                                 onResetProductDefaults = actions.onResetProductDefaults,
                                                 onSetCustomBackground = actions.onSetCustomBackground,
+                                                onSaveCustomArtwork = actions.onSaveCustomArtwork,
+                                                onSetArtworkMode = actions.onSetArtworkMode,
+                                                onSetArtworkVariant = actions.onSetArtworkVariant,
                                                 onClearCustomBackground = actions.onClearCustomBackground,
                                                 onOpenCardTransactions = actions.onOpenCardTransactions,
                                                 onOpenBills = { actions.onNavigate(CardWiseDestination.BILLS) },
+                                                onOpenSmartWallet = { actions.onNavigate(CardWiseDestination.SMART_WALLET) },
+                                                onOpenTravelWallet = { actions.onNavigate(CardWiseDestination.TRAVEL_WALLET) },
                                                 onRecordPayment = actions.onRecordPayment,
                                                 getCustomRulesSummary = actions.getCustomRulesSummary,
                                                 onSwitchMode = actions.onSwitchMode,
@@ -1247,6 +1322,10 @@ internal fun CardWiseAppShell(
                                                 onEnableNotifications = actions.onEnableNotifications,
                                                 onSendTestNotification = actions.onSendTestNotification,
                                                 onRecordPayment = actions.onRecordPayment,
+                                                onRecordBillPayment = actions.onRecordBillPayment,
+                                                onUpdatePaymentRecord = actions.onUpdatePaymentRecord,
+                                                onDeletePaymentRecord = actions.onDeletePaymentRecord,
+                                                onResyncPaymentAlerts = actions.onResyncPaymentAlerts,
                                                 onGenerateReminders = actions.onGenerateReminders,
                                                 onOpenNotifications = { actions.onNavigate(CardWiseDestination.NOTIFICATIONS) },
                                                 onSwitchMode = actions.onSwitchMode,
@@ -1448,115 +1527,72 @@ internal fun CardWiseAppShell(
             )
         }
 
-        if (showQuickAddDialog) {
-            AlertDialog(
-                onDismissRequest = { showQuickAddDialog = false },
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                tonalElevation = 0.dp,
-                properties = DialogProperties(usePlatformDefaultWidth = false),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
-                title = { Text(l10n.quickActionsTitle, fontWeight = FontWeight.Bold) },
-                text = {
-                    AnimatedModalBody {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        QuickActionMenuRow(
-                            icon = Icons.Default.Analytics,
-                            title = l10n.quickActionExpensesTitle,
-                            subtitle = l10n.quickActionExpensesSubtitle,
-                            onClick = {
-                                showQuickAddDialog = false
-                                actions.onNavigate(CardWiseDestination.EXPENSE_TRACKER)
-                            }
-                        )
-                        QuickActionMenuRow(
-                            icon = Icons.Default.UploadFile,
-                            title = l10n.quickActionCardsTitle,
-                            subtitle = l10n.quickActionCardsSubtitle,
-                            onClick = {
-                                showQuickAddDialog = false
-                                actions.onNavigate(CardWiseDestination.CARDS)
-                            }
-                        )
-                        QuickActionMenuRow(
-                            icon = Icons.Default.AccountBalanceWallet,
-                            title = l10n.quickActionWalletTitle,
-                            subtitle = l10n.quickActionWalletSubtitle,
-                            onClick = {
-                                showQuickAddDialog = false
-                                actions.onNavigate(CardWiseDestination.SMART_WALLET)
-                            }
-                        )
-                        QuickActionMenuRow(
-                            icon = Icons.Default.FlightTakeoff,
-                            title = l10n.quickActionTravelTitle,
-                            subtitle = l10n.quickActionTravelSubtitle,
-                            onClick = {
-                                showQuickAddDialog = false
-                                actions.onNavigate(CardWiseDestination.TRAVEL_WALLET)
-                            }
-                        )
-                        QuickActionMenuRow(
-                            icon = Icons.Default.AutoAwesome,
-                            title = l10n.quickActionAiTitle,
-                            subtitle = l10n.quickActionAiSubtitle,
-                            onClick = {
-                                showQuickAddDialog = false
-                                actions.onNavigate(CardWiseDestination.AI_ASSISTANT)
-                            }
-                        )
-                        QuickActionMenuRow(
-                            icon = Icons.Default.Palette,
-                            title = l10n.quickActionThemeTitle,
-                            subtitle = l10n.quickActionThemeSubtitle,
-                            onClick = {
-                                showQuickAddDialog = false
-                                showThemeDialog = true
-                            }
-                        )
-                    }
+        if (showQuickAddSheet) {
+            QuickAddBottomSheet(
+                onSelectAction = { action ->
+                    showQuickAddSheet = false
+                    pendingReceiptDraft = null
+                    pendingReceiptUri = null
+                    when (action) {
+                        QuickAddAction.IMPORT_STATEMENT -> quickStatementPicker.launch(arrayOf("*/*"))
+                        else -> activeQuickFlow = action
                     }
                 },
-                confirmButton = {
-                    TextButton(onClick = { showQuickAddDialog = false }) { Text(l10n.quickActionsClose) }
-                }
+                onDismiss = { showQuickAddSheet = false }
             )
         }
-        }
-        }
-    }
-    }
-}
 
-@Composable
-private fun QuickActionMenuRow(
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    onClick: () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
-            .clickable(onClick = onClick)
-            .padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(imageVector = icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+        when (activeQuickFlow) {
+            QuickAddAction.ADD_EXPENSE -> QuickAddExpenseSheet(
+                mode = ExpenseEntryMode.PURCHASE,
+                cards = uiState.portfolio.cards,
+                activeCardId = uiState.selectedCardId,
+                defaultCurrency = uiState.portfolio.profile.effectiveDisplayCurrency,
+                isDemoMode = uiState.isDemoMode,
+                initialDraft = pendingReceiptDraft,
+                initialReceiptUri = pendingReceiptUri,
+                onScanReceiptBitmap = actions.onScanReceiptBitmap,
+                onSaveTransaction = actions.onAddTransaction,
+                onDismiss = {
+                    activeQuickFlow = null
+                    pendingReceiptDraft = null
+                    pendingReceiptUri = null
+                }
+            )
+
+            QuickAddAction.OTHER_TRANSACTION -> QuickAddExpenseSheet(
+                mode = ExpenseEntryMode.OTHER,
+                cards = uiState.portfolio.cards,
+                activeCardId = uiState.selectedCardId,
+                defaultCurrency = uiState.portfolio.profile.effectiveDisplayCurrency,
+                isDemoMode = uiState.isDemoMode,
+                onScanReceiptBitmap = actions.onScanReceiptBitmap,
+                onSaveTransaction = actions.onAddTransaction,
+                onDismiss = { activeQuickFlow = null }
+            )
+
+            QuickAddAction.ADD_PAYMENT -> QuickAddPaymentSheet(
+                cards = uiState.portfolio.cards,
+                activeCardId = uiState.selectedCardId,
+                onRecordPayment = actions.onRecordQuickPayment,
+                onDismiss = { activeQuickFlow = null }
+            )
+
+            QuickAddAction.SCAN_RECEIPT -> ScanReceiptChooserSheet(
+                onScanReceiptBitmap = actions.onScanReceiptBitmap,
+                onExtracted = { draft, uri ->
+                    pendingReceiptDraft = draft
+                    pendingReceiptUri = uri
+                    activeQuickFlow = QuickAddAction.ADD_EXPENSE
+                },
+                onDismiss = { activeQuickFlow = null }
+            )
+
+            else -> Unit
         }
-        Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        }
+    }
     }
 }
 
@@ -1689,7 +1725,7 @@ private fun FloatingPillBottomDock(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Add,
-                        contentDescription = "Quick Actions",
+                        contentDescription = "Quick Add",
                         tint = style.centerActionContent,
                         modifier = Modifier.size(21.dp)
                     )

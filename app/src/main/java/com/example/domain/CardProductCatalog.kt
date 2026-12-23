@@ -235,6 +235,9 @@ object CardProductCatalog {
             if (spec.productId == "citi_strata_premier" && "premier" !in combined) {
                 score = 0
             }
+            if (spec.productId == "citi_strata" && "premier" in combined) {
+                score = 0
+            }
 
             if (score > bestScore && score >= 48) {
                 bestScore = score

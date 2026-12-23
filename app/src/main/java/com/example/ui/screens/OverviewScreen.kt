@@ -296,7 +296,7 @@ fun OverviewScreen(
             .fillMaxSize()
             .testTag("overview_screen"),
         contentPadding = PaddingValues(top = 8.dp, bottom = 112.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         if (uiState.isDemoMode) {
             item(key = "demo_banner") {
@@ -376,7 +376,7 @@ fun OverviewScreen(
                     }
 
                     HomeWidgetId.CARD_WALLET -> {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             SectionHeader(
                                 title = "My Credit Card Wallet",
                                 actionLabel = "Manage Cards",
@@ -390,6 +390,7 @@ fun OverviewScreen(
                                 cards = cards,
                                 activeCardId = activeHomeCardId,
                                 carouselState = homeCarouselState,
+                                hideBalances = hideBalances,
                                 carouselTag = "home_card_carousel",
                                 onCardClick = { idx, card ->
                                     if (activeHomeCardId == card.id) {

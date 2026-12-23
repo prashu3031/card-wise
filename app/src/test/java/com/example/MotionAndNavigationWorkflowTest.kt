@@ -13,7 +13,9 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
 import com.example.data.DemoPortfolioFactory
 import com.example.model.CardWiseDestination
 import com.example.model.ExpenseSubPage
@@ -108,6 +110,15 @@ class MotionAndNavigationWorkflowTest {
             },
             onSelectCard = { cardId ->
                 stateFlow.update { it.copy(selectedCardId = cardId) }
+            },
+            onAddTransaction = { tx ->
+                stateFlow.update { cur ->
+                    cur.copy(
+                        portfolio = cur.portfolio.copy(
+                            transactions = listOf(tx) + cur.portfolio.transactions
+                        )
+                    )
+                }
             }
         )
 
@@ -208,11 +219,30 @@ class MotionAndNavigationWorkflowTest {
         composeRule.onNodeWithTag("cards_screen").assertIsDisplayed()
         composeRule.onNodeWithTag("selected_card_details_${firstCard.id}").assertExists()
 
-        // Switch card via carousel next button & verify detail panel switches cleanly
-        composeRule.onNodeWithTag("carousel_next_button").performClick()
+        // Verify minimal centered pagination dots & counter without arrow buttons or extra container
+        val cardBounds = composeRule.onNodeWithTag("credit_card_${firstCard.id}").fetchSemanticsNode().boundsInRoot
+        val barBounds = composeRule.onNodeWithTag("carousel_indicator_row").fetchSemanticsNode().boundsInRoot
+        val dotsBounds = composeRule.onNodeWithTag("carousel_dots_section").fetchSemanticsNode().boundsInRoot
+        val counterBounds = composeRule.onNodeWithTag("carousel_counter_section").fetchSemanticsNode().boundsInRoot
+
+        assertTrue(
+            "Pagination row center X (${barBounds.center.x}) should match card center X (${cardBounds.center.x})",
+            kotlin.math.abs(barBounds.center.x - cardBounds.center.x) < 3f
+        )
+        assertTrue(
+            "Dots Y (${dotsBounds.center.y}) and counter Y (${counterBounds.center.y}) share vertical axis",
+            kotlin.math.abs(dotsBounds.center.y - counterBounds.center.y) < 3f
+        )
+        assertEquals(0, composeRule.onAllNodesWithTag("carousel_prev_button").fetchSemanticsNodes().size)
+        assertEquals(0, composeRule.onAllNodesWithTag("carousel_next_button").fetchSemanticsNodes().size)
+        composeRule.onNodeWithText("1 of ${cards.size}").assertIsDisplayed()
+
+        // Switch card via pagination dot & verify detail panel + counter switch cleanly
+        composeRule.onNodeWithTag("carousel_dot_1").performClick()
         composeRule.waitForIdle()
         assertEquals(secondCard.id, state.value.selectedCardId)
         composeRule.onNodeWithTag("selected_card_details_${secondCard.id}").assertExists()
+        composeRule.onNodeWithText("2 of ${cards.size}").assertIsDisplayed()
 
         // Back from Card Details -> Overview via Activity back dispatcher
         composeRule.runOnUiThread {
@@ -249,12 +279,38 @@ class MotionAndNavigationWorkflowTest {
     fun drawerAndQuickModalsAndThemeSwitching() {
         val state = setupShell()
 
-        // Open Quick Actions modal and close it
+        // Open Liquid Glass Quick Add bottom sheet and verify all 5 actions
         composeRule.onNodeWithTag("quick_add_dock_button").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("Quick Actions").assertIsDisplayed()
-        composeRule.onNodeWithText("Close").performClick()
+        composeRule.onNodeWithTag("quick_add_bottom_sheet").assertIsDisplayed()
+        composeRule.onNodeWithTag("quick_add_action_expense").assertIsDisplayed()
+        composeRule.onNodeWithTag("quick_add_action_payment").assertIsDisplayed()
+        composeRule.onNodeWithTag("quick_add_action_import").assertIsDisplayed()
+        composeRule.onNodeWithTag("quick_add_action_scan_receipt").assertIsDisplayed()
+        composeRule.onNodeWithTag("quick_add_action_other").assertIsDisplayed()
+
+        // Open Add Expense, fill required fields, save, and verify transaction was recorded
+        val initialTxCount = state.value.portfolio.transactions.size
+        composeRule.onNodeWithTag("quick_add_action_expense").performClick()
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("add_expense_sheet").assertIsDisplayed()
+        composeRule.onNodeWithTag("expense_amount_input").performTextInput("42.50")
+        composeRule.onNodeWithTag("expense_merchant_input").performTextInput("Whole Foods")
+        composeRule.onNodeWithTag("save_expense_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(initialTxCount + 1, state.value.portfolio.transactions.size)
+        assertEquals("Whole Foods", state.value.portfolio.transactions.first().merchant)
+        assertEquals(42.5, state.value.portfolio.transactions.first().amount, 0.001)
+
+        // Re-open Quick Add, open Add Payment, and dismiss cleanly
+        composeRule.onNodeWithTag("quick_add_dock_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("quick_add_action_payment").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("add_payment_sheet").assertIsDisplayed()
+        composeRule.onNodeWithTag("close_payment_sheet_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals(0, composeRule.onAllNodesWithTag("add_payment_sheet").fetchSemanticsNodes().size)
 
         // Open side navigation drawer and navigate to Smart Wallet (auto-closes drawer)
         composeRule.onNodeWithTag("open_drawer_button").performClick()

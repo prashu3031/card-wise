@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -60,6 +61,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -67,6 +71,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import com.example.domain.CardWiseEngine
 import com.example.domain.CountryCurrencyCatalog
 import com.example.domain.ExpenseIntelligenceEngine
@@ -331,30 +338,100 @@ fun ExpenseMerchantsTab(
     var editingRule by remember { mutableStateOf<MerchantRule?>(null) }
     var showRuleDialog by remember { mutableStateOf(false) }
 
+    val style = com.example.ui.theme.LocalCardWiseVisualStyle.current
+    val shortDateFmt = remember { DateTimeFormatter.ofPattern("MMM d", Locale.getDefault()) }
+    fun formatShortRange(first: String, last: String): String {
+        val f = runCatching { LocalDate.parse(first.take(10)).format(shortDateFmt) }.getOrDefault(first)
+        val l = runCatching { LocalDate.parse(last.take(10)).format(shortDateFmt) }.getOrDefault(last)
+        return if (f == l || l.isBlank()) f else "$f – $l"
+    }
+
     LazyColumn(
         state = listState,
         modifier = Modifier
             .fillMaxSize()
             .testTag("expense_merchants_tab"),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 112.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Custom Merchant Rules (${rules.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text("Auto-normalize statement descriptions & set categories", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text(
+                        "Custom Rules (${rules.size})",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        "Auto-clean merchant names & categories",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
-                Button(
-                    onClick = {
-                        editingRule = null
-                        showRuleDialog = true
-                    },
-                    modifier = Modifier.minimumInteractiveComponentSize().testTag("add_merchant_rule_button")
+                val ruleBtnShape = RoundedCornerShape(12.dp)
+                val ruleGradient = if (style.isDark) {
+                    Brush.linearGradient(listOf(Color(0xFF3B82F6), Color(0xFF0284C7)))
+                } else {
+                    Brush.linearGradient(listOf(Color(0xFF2563EB), Color(0xFF0EA5E9)))
+                }
+                Box(
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .clickable {
+                            editingRule = null
+                            showRuleDialog = true
+                        }
+                        .testTag("add_merchant_rule_button"),
+                    contentAlignment = Alignment.CenterEnd
                 ) {
-                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Rule")
+                    Row(
+                        modifier = Modifier
+                            .height(34.dp)
+                            .shadow(
+                                elevation = 4.dp,
+                                shape = ruleBtnShape,
+                                ambientColor = Color(0xFF2563EB).copy(alpha = 0.24f),
+                                spotColor = Color(0xFF0EA5E9).copy(alpha = 0.34f)
+                            )
+                            .clip(ruleBtnShape)
+                            .background(ruleGradient)
+                            .border(
+                                width = 1.dp,
+                                brush = Brush.verticalGradient(
+                                    listOf(
+                                        Color.White.copy(alpha = if (style.isDark) 0.44f else 0.68f),
+                                        Color.White.copy(alpha = 0.16f)
+                                    )
+                                ),
+                                shape = ruleBtnShape
+                            )
+                            .padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.Add,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = "Rule",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
                 }
             }
         }
@@ -401,48 +478,89 @@ fun ExpenseMerchantsTab(
         }
 
         items(merchants, key = { it.normalizedMerchant }) { m ->
+            val dateSummary = remember(m.firstDate, m.lastDate) {
+                formatShortRange(m.firstDate, m.lastDate)
+            }
+            val aliasLine = remember(m.originalVariations) {
+                val clean = m.originalVariations
+                    .map { it.trim() }
+                    .filter { it.isNotBlank() }
+                    .distinct()
+                if (clean.isEmpty()) "" else {
+                    val first = clean.first()
+                    if (clean.size == 1) first else "$first +${clean.size - 1} more"
+                }
+            }
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .livelyCardSurface(shape = RoundedCornerShape(18.dp))
                     .clickable { onFilterByMerchant(m.normalizedMerchant) }
-                    .padding(14.dp),
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
-                        CategoryIconBadge(category = m.primaryCategory, merchant = m.normalizedMerchant, size = 38.dp)
-                        Column {
-                            Text(m.normalizedMerchant, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                            Text(
-                                "${m.transactionCount} tx • Avg ${fmt(m.averageAmount)} • ${m.firstDate}..${m.lastDate}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                    Column(horizontalAlignment = Alignment.End) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    CategoryIconBadge(category = m.primaryCategory, merchant = m.normalizedMerchant, size = 38.dp)
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            fmt(m.totalSpend),
-                            style = MaterialTheme.typography.titleSmall.asFinancialAmount()
+                            text = m.normalizedMerchant,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "${m.transactionCount} tx • Avg ${fmt(m.averageAmount)} • $dateSummary",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = fmt(m.totalSpend),
+                            style = MaterialTheme.typography.titleSmall.asFinancialAmount(),
+                            maxLines = 1
                         )
                         if (m.trendDeltaPercent != 0.0) {
-                            Text(
-                                text = "${if (m.trendDeltaPercent > 0) "+" else ""}${"%.0f".format(m.trendDeltaPercent)}% vs prior",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (m.trendDeltaPercent > 0) AmberBright else EmeraldPrimary
-                            )
-                        }
-                    }
-                }
-                if (m.originalVariations.isNotEmpty()) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        m.originalVariations.take(3).forEach { orig ->
-                            Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)) {
-                                Text(orig, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                            val isUp = m.trendDeltaPercent > 0
+                            val tone = if (isUp) AmberBright else EmeraldPrimary
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = tone.copy(alpha = if (style.isDark) 0.22f else 0.12f)
+                            ) {
+                                Text(
+                                    text = "${if (isUp) "+" else ""}${"%.0f".format(m.trendDeltaPercent)}%",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = tone,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                )
                             }
                         }
                     }
+                }
+                if (aliasLine.isNotBlank()) {
+                    Text(
+                        text = aliasLine,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.80f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(
+                                if (style.isDark) Color.White.copy(alpha = 0.05f)
+                                else Color.White.copy(alpha = 0.45f)
+                            )
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
                 }
             }
         }

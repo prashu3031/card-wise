@@ -16,18 +16,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.HideImage
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -36,17 +32,16 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.domain.CardArtworkMode
 import com.example.domain.CardProductSpec
 import com.example.domain.CardVerificationStatus
 import com.example.domain.CardWiseEngine
 import com.example.domain.CountryCurrencyCatalog
-import com.example.domain.RewardCalculationEngine
 import com.example.model.CreditCard
+import com.example.ui.components.CardArtworkCustomizerSection
 import com.example.ui.theme.AmberBright
 import com.example.ui.theme.CobaltSecondary
 import com.example.ui.theme.EmeraldPrimary
@@ -57,16 +52,16 @@ internal fun CardDetailsModuleScreen(
     card: CreditCard,
     spec: CardProductSpec?,
     verificationStatus: CardVerificationStatus,
+    onSelectArtworkMode: (CardArtworkMode) -> Unit,
+    onSelectArtworkVariant: (String) -> Unit,
     onPickCustomPhoto: () -> Unit,
+    onRequestCameraCapture: () -> Unit,
     onRestoreOfficialArt: () -> Unit,
     onOpenConfig: () -> Unit,
     onEditCard: () -> Unit,
     onRequestDelete: () -> Unit,
     onBack: () -> Unit
 ) {
-    val uriHandler = LocalUriHandler.current
-    val hasCustomBg = card.localBackgroundFile.isNotBlank() ||
-        card.cardImageUrl.startsWith(RewardCalculationEngine.LOCAL_BG_PREFIX)
     val country = CountryCurrencyCatalog.findCountry(card.countryCode)
 
     val statusColor = when (verificationStatus) {
@@ -160,49 +155,17 @@ internal fun CardDetailsModuleScreen(
             }
         }
 
-        // Artwork & Official Terms
+        // Authentic Card Artwork Registry, Variants & Privacy-Gated Custom Photo Upload
         item {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .livelyCardSurface(shape = RoundedCornerShape(20.dp), borderWidth = 1.dp)
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text("Card Artwork & Terms", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(
-                        onClick = onPickCustomPhoto,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("pick_card_background_button")
-                    ) {
-                        Icon(Icons.Default.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(if (hasCustomBg) "Change Art" else "Custom Photo", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    if (hasCustomBg) {
-                        FilledTonalButton(
-                            onClick = onRestoreOfficialArt,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("restore_official_art_button")
-                        ) {
-                            Icon(Icons.Default.HideImage, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Official Art", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    } else if (spec != null && spec.officialUrl.isNotBlank()) {
-                        OutlinedButton(
-                            onClick = { runCatching { uriHandler.openUri(spec.officialUrl) } },
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("official_terms_link")
-                        ) {
-                            Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(15.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Official Terms", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                }
-            }
+            CardArtworkCustomizerSection(
+                card = card,
+                spec = spec,
+                onSelectMode = onSelectArtworkMode,
+                onSelectVariant = onSelectArtworkVariant,
+                onRequestGalleryUpload = onPickCustomPhoto,
+                onRequestCameraCapture = onRequestCameraCapture,
+                onDeleteCustomArtwork = onRestoreOfficialArt
+            )
         }
 
         // Management Actions

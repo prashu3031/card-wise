@@ -372,72 +372,95 @@ fun TransactionsAnimatedSummaryCard(
                     }
                 }
 
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    slices.forEach { slice ->
-                        val isSelected = activeCategoryFilter == slice.categoryKey
-                        val animatedPct by animateFloatAsState(
-                            targetValue = slice.percent,
-                            animationSpec = if (reducedMotion) snap() else tween(
-                                durationMillis = animDuration,
-                                easing = CardWiseMotion.EnterEasing
-                            ),
-                            label = "slice_pct_${slice.categoryKey}"
-                        )
-                        val chipBg by animateColorAsState(
-                            targetValue = when {
-                                isSelected -> slice.color.copy(alpha = if (style.isDark) 0.28f else 0.20f)
-                                style.isDark -> Color.White.copy(alpha = 0.06f)
-                                else -> Color.White.copy(alpha = 0.55f)
-                            },
-                            animationSpec = if (reducedMotion) snap() else tween(CardWiseMotion.FastMs),
-                            label = "slice_chip_bg_${slice.categoryKey}"
-                        )
-                        val chipModifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(chipBg)
-                            .border(
-                                width = if (isSelected) 1.dp else 0.6.dp,
-                                color = if (isSelected) slice.color.copy(alpha = 0.72f) else slice.color.copy(alpha = 0.25f),
-                                shape = RoundedCornerShape(10.dp)
-                            )
-                            .then(
-                                if (onCategorySliceClick != null && slice.categoryKey != "OTHER_GROUP") {
-                                    Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .clickable { onCategorySliceClick(slice.categoryKey) }
-                                } else {
-                                    Modifier
-                                }
-                            )
-                            .padding(horizontal = 8.dp, vertical = 5.dp)
-
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    slices.chunked(2).forEach { rowSlices ->
                         Row(
-                            modifier = chipModifier,
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(7.dp)
-                                    .clip(CircleShape)
-                                    .background(slice.color)
-                            )
-                            Text(
-                                text = slice.label,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1
-                            )
-                            Text(
-                                text = "${animatedPct.roundToInt()}%",
-                                style = MaterialTheme.typography.labelSmall.asFinancialAmount(fontWeight = FontWeight.SemiBold),
-                                color = slice.color,
-                                maxLines = 1
-                            )
+                            rowSlices.forEach { slice ->
+                                val isSelected = activeCategoryFilter == slice.categoryKey
+                                val animatedPct by animateFloatAsState(
+                                    targetValue = slice.percent,
+                                    animationSpec = if (reducedMotion) snap() else tween(
+                                        durationMillis = animDuration,
+                                        easing = CardWiseMotion.EnterEasing
+                                    ),
+                                    label = "slice_pct_${slice.categoryKey}"
+                                )
+                                val chipBg by animateColorAsState(
+                                    targetValue = when {
+                                        isSelected -> slice.color.copy(alpha = if (style.isDark) 0.28f else 0.20f)
+                                        style.isDark -> Color.White.copy(alpha = 0.06f)
+                                        else -> Color.White.copy(alpha = 0.58f)
+                                    },
+                                    animationSpec = if (reducedMotion) snap() else tween(CardWiseMotion.FastMs),
+                                    label = "slice_chip_bg_${slice.categoryKey}"
+                                )
+                                val isClickable = onCategorySliceClick != null && slice.categoryKey != "OTHER_GROUP"
+
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .then(
+                                            if (isClickable) {
+                                                Modifier
+                                                    .minimumInteractiveComponentSize()
+                                                    .clickable { onCategorySliceClick?.invoke(slice.categoryKey) }
+                                            } else {
+                                                Modifier
+                                            }
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(40.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(chipBg)
+                                            .border(
+                                                width = if (isSelected) 1.2.dp else 0.75.dp,
+                                                color = if (isSelected) slice.color.copy(alpha = 0.75f) else slice.color.copy(alpha = 0.28f),
+                                                shape = RoundedCornerShape(12.dp)
+                                            )
+                                            .padding(horizontal = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(7.dp)
+                                                    .clip(CircleShape)
+                                                    .background(slice.color)
+                                            )
+                                            Text(
+                                                text = slice.label,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(
+                                            text = "${animatedPct.roundToInt()}%",
+                                            style = MaterialTheme.typography.labelSmall.asFinancialAmount(fontWeight = FontWeight.SemiBold),
+                                            color = slice.color,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                            if (rowSlices.size == 1) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
                         }
                     }
                 }

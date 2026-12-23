@@ -105,6 +105,7 @@ import com.example.model.CardCategories
 import com.example.model.CardTransaction
 import com.example.model.CardTransactionTypes
 import com.example.model.CreditCard
+import com.example.ui.components.CardArtworkPrivacyWarningDialog
 import com.example.ui.components.StatusPill
 import com.example.ui.components.VerifiedCardArtwork
 import com.example.ui.theme.AmberBright
@@ -167,13 +168,14 @@ internal fun CardDetailSheet(
             .take(5)
     }
 
-    val hasCustomBg = card.localBackgroundFile.isNotBlank() || card.cardImageUrl.startsWith(RewardCalculationEngine.LOCAL_BG_PREFIX)
+    val hasCustomBg = card.useCustomArtwork && card.localBackgroundFile.isNotBlank()
     val utilization = card.utilizationPercent.coerceIn(0.0, 100.0)
     val roundedUtil = utilization.roundToInt()
 
     var showValuationDialog by remember { mutableStateOf(false) }
     var showConfigDialog by remember { mutableStateOf(false) }
     var showEstimator by remember { mutableStateOf(false) }
+    var showPrivacyWarning by remember { mutableStateOf(false) }
 
     // Zero-permission Photo Picker for optional custom card background
     val photoPicker = rememberLauncherForActivityResult(
@@ -225,9 +227,7 @@ internal fun CardDetailSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 OutlinedButton(
-                    onClick = {
-                        photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                    },
+                    onClick = { showPrivacyWarning = true },
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .weight(1f)
@@ -499,6 +499,17 @@ internal fun CardDetailSheet(
                 onResetProductDefaults()
                 showConfigDialog = false
             }
+        )
+    }
+
+    if (showPrivacyWarning) {
+        CardArtworkPrivacyWarningDialog(
+            sourceLabel = "photo gallery",
+            onConfirm = {
+                showPrivacyWarning = false
+                photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            },
+            onDismiss = { showPrivacyWarning = false }
         )
     }
 }

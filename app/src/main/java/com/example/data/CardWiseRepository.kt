@@ -434,8 +434,8 @@ class CardWiseRepository(
                         "currentBalance" to updatedCard.currentBalance.coerceAtLeast(0.0),
                         "statementBalance" to updatedCard.statementBalance.coerceAtLeast(0.0),
                         "paymentStatus" to updatedCard.paymentStatus,
-                        "lastPaymentAmount" to payment.amount,
-                        "lastPaymentDate" to payment.paymentDate.take(20),
+                        "lastPaymentAmount" to updatedCard.lastPaymentAmount.coerceAtLeast(0.0),
+                        "lastPaymentDate" to updatedCard.lastPaymentDate.take(20),
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 ).await()
@@ -445,6 +445,82 @@ class CardWiseRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updatePayment(
+        paymentId: String,
+        paymentType: String,
+        confirmationRef: String,
+        updatedCard: CreditCard?
+    ): Result<Unit> {
+        var path = "users/unknown/payments/$paymentId"
+        return try {
+            val uid = requireUserId()
+            val payRef = userDoc(uid).collection("payments").document(paymentId)
+            path = payRef.path
+            payRef.update(
+                mapOf(
+                    "paymentType" to if (paymentType in listOf("FULL", "MINIMUM", "PARTIAL", "CUSTOM")) paymentType else "CUSTOM",
+                    "confirmationRef" to confirmationRef.take(80),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+
+            if (updatedCard != null && updatedCard.id.isNotBlank()) {
+                val cardRef = userDoc(uid).collection("creditCards").document(updatedCard.id)
+                path = cardRef.path
+                cardRef.update(
+                    mapOf(
+                        "currentBalance" to updatedCard.currentBalance.coerceAtLeast(0.0),
+                        "statementBalance" to updatedCard.statementBalance.coerceAtLeast(0.0),
+                        "paymentStatus" to updatedCard.paymentStatus,
+                        "lastPaymentAmount" to updatedCard.lastPaymentAmount.coerceAtLeast(0.0),
+                        "lastPaymentDate" to updatedCard.lastPaymentDate.take(20),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deletePayment(
+        paymentId: String,
+        updatedCard: CreditCard?
+    ): Result<Unit> {
+        var path = "users/unknown/payments/$paymentId"
+        return try {
+            val uid = requireUserId()
+            val payRef = userDoc(uid).collection("payments").document(paymentId)
+            path = payRef.path
+            payRef.delete().await()
+
+            if (updatedCard != null && updatedCard.id.isNotBlank()) {
+                val cardRef = userDoc(uid).collection("creditCards").document(updatedCard.id)
+                path = cardRef.path
+                cardRef.update(
+                    mapOf(
+                        "currentBalance" to updatedCard.currentBalance.coerceAtLeast(0.0),
+                        "statementBalance" to updatedCard.statementBalance.coerceAtLeast(0.0),
+                        "paymentStatus" to updatedCard.paymentStatus,
+                        "lastPaymentAmount" to updatedCard.lastPaymentAmount.coerceAtLeast(0.0),
+                        "lastPaymentDate" to updatedCard.lastPaymentDate.take(20),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
             Result.failure(e)
         }
     }

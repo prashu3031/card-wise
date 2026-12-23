@@ -1,7 +1,11 @@
 package com.example.ui.components
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -9,7 +13,11 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,15 +28,18 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -62,9 +73,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -78,6 +91,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -86,6 +101,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
@@ -471,46 +487,121 @@ fun CardWiseFilterPill(
     leadingIcon: ImageVector? = null,
     trailingIcon: ImageVector? = null,
     badgeCount: Int = 0,
-    compact: Boolean = false
+    compact: Boolean = false,
+    chipHeight: Dp? = null,
+    horizontalPadding: Dp? = null,
+    minVisualWidth: Dp? = null,
+    useGradientGlass: Boolean = false
 ) {
     val style = LocalCardWiseVisualStyle.current
-    val pillShape = RoundedCornerShape(if (compact) 11.dp else 14.dp)
+    val resolvedHeight = chipHeight ?: if (compact) 34.dp else null
+    val resolvedHPad = horizontalPadding ?: if (compact) 8.dp else 14.dp
+    val isSlimChip = resolvedHeight != null && resolvedHeight <= 36.dp
+    val pillShape = RoundedCornerShape(
+        when {
+            isSlimChip -> 11.dp
+            useGradientGlass -> 14.dp
+            compact -> 11.dp
+            else -> 14.dp
+        }
+    )
+
     val defaultBg = when {
+        useGradientGlass && style.isDark -> Color(0x991E293B)
+        useGradientGlass -> Color.White.copy(alpha = 0.68f)
         style.isLiquidGlass && style.isDark -> Color(0xBF1E2633)
         style.isLiquidGlass -> Color.White.copy(alpha = 0.68f)
         else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
     }
     val defaultBorder = when {
+        useGradientGlass && style.isDark -> Color.White.copy(alpha = 0.18f)
+        useGradientGlass -> Color.White.copy(alpha = 0.88f)
         style.isLiquidGlass && style.isDark -> Color.White.copy(alpha = 0.16f)
         style.isLiquidGlass -> Color.White.copy(alpha = 0.82f)
         else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.60f)
     }
+    val selectedGradient = if (style.isDark) {
+        Brush.linearGradient(listOf(Color(0xFF3B82F6), Color(0xFF0284C7)))
+    } else {
+        Brush.linearGradient(listOf(Color(0xFF2563EB), Color(0xFF0EA5E9)))
+    }
     val bgColor = if (selected) MaterialTheme.colorScheme.primaryContainer else defaultBg
-    val borderColor = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else defaultBorder
-    val inkColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
-    val iconTint = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary
+    val borderColor = when {
+        useGradientGlass && selected -> Color.White.copy(alpha = if (style.isDark) 0.36f else 0.56f)
+        selected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+        else -> defaultBorder
+    }
+    val inkColor = when {
+        useGradientGlass && selected -> Color.White
+        selected -> MaterialTheme.colorScheme.onPrimaryContainer
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    val iconTint = when {
+        useGradientGlass && selected -> Color.White
+        selected -> MaterialTheme.colorScheme.onPrimaryContainer
+        else -> MaterialTheme.colorScheme.primary
+    }
 
     Box(
         modifier = modifier
+            .heightIn(min = 48.dp)
+            .wrapContentWidth()
             .minimumInteractiveComponentSize()
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        val pillSurfaceMod = if (style.isAppleLiquidGlass) {
-            Modifier
-                .then(if (compact) Modifier.height(34.dp) else Modifier)
-                .livelyInnerGlassSurface(
-                    shape = pillShape,
-                    tintColor = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (style.isDark) 0.72f else 0.78f) else null,
-                    accentColor = if (selected) MaterialTheme.colorScheme.primary else style.availableCreditWidget.accent,
-                    tier = if (selected) GlassMaterialTier.FROSTED_GLASS else GlassMaterialTier.CLEAR_GLASS
-                )
-        } else {
-            Modifier
-                .then(if (compact) Modifier.height(34.dp) else Modifier)
-                .border(1.dp, borderColor, pillShape)
-                .clip(pillShape)
-                .background(bgColor)
+        val baseSizeMod = Modifier
+            .then(if (resolvedHeight != null) Modifier.height(resolvedHeight) else Modifier)
+            .then(if (minVisualWidth != null) Modifier.widthIn(min = minVisualWidth) else Modifier)
+        val pillSurfaceMod = when {
+            useGradientGlass && selected -> {
+                baseSizeMod
+                    .shadow(
+                        elevation = if (isSlimChip) 4.dp else 6.dp,
+                        shape = pillShape,
+                        ambientColor = Color(0xFF2563EB).copy(alpha = 0.24f),
+                        spotColor = Color(0xFF0EA5E9).copy(alpha = 0.34f)
+                    )
+                    .clip(pillShape)
+                    .background(selectedGradient)
+                    .border(
+                        width = 1.dp,
+                        brush = Brush.verticalGradient(
+                            listOf(
+                                Color.White.copy(alpha = if (style.isDark) 0.42f else 0.64f),
+                                Color.White.copy(alpha = 0.14f)
+                            )
+                        ),
+                        shape = pillShape
+                    )
+            }
+            useGradientGlass -> {
+                baseSizeMod
+                    .shadow(
+                        elevation = if (style.isDark) 1.dp else 2.dp,
+                        shape = pillShape,
+                        ambientColor = Color(0xFF0F172A).copy(alpha = 0.05f),
+                        spotColor = Color(0xFF0F172A).copy(alpha = 0.08f)
+                    )
+                    .clip(pillShape)
+                    .background(defaultBg)
+                    .border(1.dp, defaultBorder, pillShape)
+            }
+            style.isAppleLiquidGlass -> {
+                baseSizeMod
+                    .livelyInnerGlassSurface(
+                        shape = pillShape,
+                        tintColor = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (style.isDark) 0.72f else 0.78f) else null,
+                        accentColor = if (selected) MaterialTheme.colorScheme.primary else style.availableCreditWidget.accent,
+                        tier = if (selected) GlassMaterialTier.FROSTED_GLASS else GlassMaterialTier.CLEAR_GLASS
+                    )
+            }
+            else -> {
+                baseSizeMod
+                    .border(1.dp, borderColor, pillShape)
+                    .clip(pillShape)
+                    .background(bgColor)
+            }
         }
         Box(
             modifier = pillSurfaceMod,
@@ -518,34 +609,34 @@ fun CardWiseFilterPill(
         ) {
             Row(
                 modifier = Modifier.padding(
-                    horizontal = if (compact) 8.dp else 12.dp,
-                    vertical = if (compact) 0.dp else 10.dp
+                    horizontal = resolvedHPad,
+                    vertical = if (resolvedHeight != null) 0.dp else 10.dp
                 ),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 6.dp, Alignment.CenterHorizontally)
+                horizontalArrangement = Arrangement.spacedBy(if (isSlimChip || (compact && !useGradientGlass)) 4.dp else 6.dp, Alignment.CenterHorizontally)
             ) {
                 if (leadingIcon != null) {
                     Icon(
                         imageVector = leadingIcon,
                         contentDescription = null,
                         tint = iconTint,
-                        modifier = Modifier.size(if (compact) 14.dp else 16.dp)
+                        modifier = Modifier.size(if (isSlimChip || (compact && !useGradientGlass)) 14.dp else 16.dp)
                     )
                 }
                 Text(
                     text = if (badgeCount > 0 && !compact) "$label ($badgeCount)" else label,
-                    style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
+                    style = if (isSlimChip || (compact && !useGradientGlass)) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
                     color = inkColor,
                     maxLines = 1,
                     softWrap = false,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = if (useGradientGlass) TextOverflow.Visible else TextOverflow.Ellipsis
                 )
                 if (badgeCount > 0 && compact) {
                     Box(
                         modifier = Modifier
                             .size(15.dp)
-                            .clip(androidx.compose.foundation.shape.CircleShape)
+                            .clip(CircleShape)
                             .background(MaterialTheme.colorScheme.primary),
                         contentAlignment = Alignment.Center
                     ) {
@@ -565,8 +656,8 @@ fun CardWiseFilterPill(
                     Icon(
                         imageVector = trailingIcon,
                         contentDescription = null,
-                        tint = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(if (compact) 14.dp else 16.dp)
+                        tint = if (useGradientGlass && selected) Color.White else if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(if (compact && !useGradientGlass) 14.dp else 16.dp)
                     )
                 }
             }
@@ -800,58 +891,115 @@ fun CreditCard3DCarousel(
     onCardClick: (Int, CreditCard) -> Unit,
     carouselState: LazyListState = rememberLazyListState(),
     showIndicators: Boolean = true,
+    hideBalances: Boolean = false,
     onSelectIndex: ((Int) -> Unit)? = null,
     carouselTag: String = "credit_card_3d_carousel",
     trailingContent: (LazyListScope.(Dp) -> Unit)? = null
 ) {
     if (cards.isEmpty()) return
     val reducedMotion = rememberPrefersReducedMotion()
-    val snapFlingBehavior = rememberSnapFlingBehavior(lazyListState = carouselState)
-    val activeIndex = cards.indexOfFirst { it.id == activeCardId }.let { if (it >= 0) it else 0 }
+    val snapFlingBehavior = rememberSnapFlingBehavior(
+        lazyListState = carouselState,
+        snapPosition = SnapPosition.Center
+    )
+    val fallbackIndex = cards.indexOfFirst { it.id == activeCardId }.let { if (it >= 0) it else 0 }
+
+    // Track the live visually centered index during swipes for instant pagination updates
+    val liveCenteredIndex by remember(carouselState, cards.size, fallbackIndex) {
+        derivedStateOf {
+            val layoutInfo = carouselState.layoutInfo
+            if (!carouselState.isScrollInProgress || layoutInfo.visibleItemsInfo.isEmpty()) {
+                fallbackIndex
+            } else {
+                val viewportCenter = (layoutInfo.viewportStartOffset + layoutInfo.viewportEndOffset) / 2f
+                layoutInfo.visibleItemsInfo
+                    .filter { it.index in cards.indices }
+                    .minByOrNull { abs((it.offset + it.size / 2f) - viewportCenter) }
+                    ?.index ?: fallbackIndex
+            }
+        }
+    }
+    val activeIndex = liveCenteredIndex.coerceIn(0, cards.lastIndex)
 
     val style = LocalCardWiseVisualStyle.current
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            val cardWidth = if (maxWidth < 520.dp) {
-                (maxWidth - 52.dp).coerceIn(268.dp, 336.dp)
-            } else {
-                332.dp
-            }
+    val settleSpring = remember {
+        spring<Float>(
+            dampingRatio = 0.78f,
+            stiffness = Spring.StiffnessLow
+        )
+    }
 
-            // Cached ambient radial halo centered behind the active 3D card
-            androidx.compose.foundation.layout.Spacer(
-                modifier = Modifier
-                    .matchParentSize()
-                    .drawWithCache {
-                        val haloColor = if (style.isDark) {
-                            Color(0x243B82F6)
-                        } else {
-                            Color(0x26BAE6FD)
-                        }
-                        val center = Offset(size.width * 0.48f, size.height * 0.50f)
-                        val radius = size.width * 0.55f
-                        val haloBrush = Brush.radialGradient(
-                            colors = listOf(haloColor, Color.Transparent),
-                            center = center,
-                            radius = radius
-                        )
-                        onDrawBehind {
-                            drawCircle(brush = haloBrush, radius = radius, center = center)
-                        }
-                    }
-            )
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val cardWidth = if (maxWidth < 520.dp) {
+            (maxWidth - 76.dp).coerceIn(252.dp, 316.dp)
+        } else {
+            308.dp
+        }
+        val horizontalCenterPadding = ((maxWidth - cardWidth) / 2f).coerceAtLeast(16.dp)
 
-            LazyRow(
-                state = carouselState,
-                flingBehavior = snapFlingBehavior,
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag(carouselTag)
-            ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(0.dp)
+        ) {
+            Box(modifier = Modifier.fillMaxWidth()) {
+                // Cached subtle ambient backdrop glow centered beneath the active physical card
+                Spacer(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .drawWithCache {
+                            val haloColor = if (style.isDark) {
+                                Color(0x1E3B82F6)
+                            } else {
+                                Color(0x207DD3FC)
+                            }
+                            val center = Offset(size.width * 0.50f, size.height * 0.54f)
+                            val radius = size.width * 0.50f
+                            val haloBrush = Brush.radialGradient(
+                                colors = listOf(haloColor, Color.Transparent),
+                                center = center,
+                                radius = radius
+                            )
+                            onDrawBehind {
+                                drawCircle(brush = haloBrush, radius = radius, center = center)
+                            }
+                        }
+                )
+
+                LazyRow(
+                    state = carouselState,
+                    flingBehavior = snapFlingBehavior,
+                    contentPadding = PaddingValues(
+                        start = horizontalCenterPadding,
+                        end = horizontalCenterPadding,
+                        top = 8.dp,
+                        bottom = 6.dp
+                    ),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag(carouselTag)
+                ) {
                 itemsIndexed(cards, key = { _, card -> card.id }) { idx, card ->
                     val isSelected = activeCardId == card.id || (activeCardId == null && idx == 0)
+                    val scope = rememberCoroutineScope()
+
+                    // Per-card hardware-accelerated interactive tilt state (EXACTLY 0 when idle)
+                    val touchTiltX = remember(card.id) { Animatable(0f) }
+                    val touchTiltY = remember(card.id) { Animatable(0f) }
+                    val touchPressScale = remember(card.id) { Animatable(1f) }
+                    val lightX = remember(card.id) { Animatable(0.5f) }
+                    val lightY = remember(card.id) { Animatable(0.22f) }
+
+                    // Release touch tilt smoothly whenever a carousel fling/scroll takes over
+                    LaunchedEffect(carouselState.isScrollInProgress) {
+                        if (carouselState.isScrollInProgress && (touchTiltX.value != 0f || touchTiltY.value != 0f || touchPressScale.value != 1f)) {
+                            launch { touchTiltX.animateTo(0f, settleSpring) }
+                            launch { touchTiltY.animateTo(0f, settleSpring) }
+                            launch { touchPressScale.animateTo(1f, settleSpring) }
+                            launch { lightX.animateTo(0.5f, settleSpring) }
+                            launch { lightY.animateTo(0.22f, settleSpring) }
+                        }
+                    }
 
                     val scrollOffsetState = remember(carouselState, idx, isSelected) {
                         derivedStateOf {
@@ -871,47 +1019,98 @@ fun CreditCard3DCarousel(
                         modifier = Modifier
                             .width(cardWidth)
                             .zIndex(if (isSelected) 2f else 1f)
+                            // Non-consuming PointerEventPass.Initial observer so both LazyRow swipes and clicks work natively
+                            .pointerInput(card.id, reducedMotion) {
+                                if (reducedMotion) return@pointerInput
+                                awaitEachGesture {
+                                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                                    val w = size.width.toFloat().coerceAtLeast(1f)
+                                    val h = size.height.toFloat().coerceAtLeast(1f)
+
+                                    fun updateTilt(pos: Offset) {
+                                        val nx = ((pos.x / w) * 2f - 1f).coerceIn(-1f, 1f)
+                                        val ny = ((pos.y / h) * 2f - 1f).coerceIn(-1f, 1f)
+                                        scope.launch { touchTiltX.snapTo((-ny * 5.0f).coerceIn(-5.5f, 5.5f)) }
+                                        scope.launch { touchTiltY.snapTo((nx * 6.0f).coerceIn(-6.5f, 6.5f)) }
+                                        scope.launch { touchPressScale.snapTo(1.012f) }
+                                        scope.launch { lightX.snapTo((pos.x / w).coerceIn(0f, 1f)) }
+                                        scope.launch { lightY.snapTo((pos.y / h).coerceIn(0f, 1f)) }
+                                    }
+
+                                    if (!carouselState.isScrollInProgress) {
+                                        updateTilt(down.position)
+                                    }
+
+                                    try {
+                                        while (true) {
+                                            val event = awaitPointerEvent(pass = PointerEventPass.Initial)
+                                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                            if (!change.pressed) break
+                                            if (!carouselState.isScrollInProgress) {
+                                                updateTilt(change.position)
+                                            }
+                                        }
+                                    } finally {
+                                        scope.launch { touchTiltX.animateTo(0f, settleSpring) }
+                                        scope.launch { touchTiltY.animateTo(0f, settleSpring) }
+                                        scope.launch { touchPressScale.animateTo(1f, settleSpring) }
+                                        scope.launch { lightX.animateTo(0.5f, settleSpring) }
+                                        scope.launch { lightY.animateTo(0.22f, settleSpring) }
+                                    }
+                                }
+                            }
                             .graphicsLayer {
-                                // Read offset directly inside graphicsLayer for zero-recomposition 1:1 120Hz tracking
+                                // Pure GPU-side read: zero Compose recompositions per frame at 120Hz
                                 val frac = scrollOffsetState.value
                                 val absDist = abs(frac).coerceIn(0f, 1f)
-                                val scale = if (reducedMotion) {
+                                val settleDeadzone = if (absDist < 0.008f) 0f else absDist
+                                val swipeRotY = if (reducedMotion || settleDeadzone == 0f) {
+                                    0f
+                                } else {
+                                    (-frac * 12f).coerceIn(-14f, 14f)
+                                }
+                                val swipeRotX = if (reducedMotion || settleDeadzone == 0f) {
+                                    0f
+                                } else {
+                                    settleDeadzone * -1.8f
+                                }
+                                val baseScale = if (reducedMotion) {
                                     if (isSelected) 1.0f else 0.94f
                                 } else {
-                                    1.0f - (absDist * if (style.isAppleLiquidGlass) 0.12f else 0.09f)
+                                    1.0f - (settleDeadzone * 0.085f)
                                 }
-                                cameraDistance = (if (style.isAppleLiquidGlass) 13f else 16f) * density
-                                scaleX = scale
-                                scaleY = scale
-                                rotationY = if (reducedMotion) {
-                                    0f
-                                } else {
-                                    val maxRot = if (style.isAppleLiquidGlass) 16f else 10f
-                                    (-frac * maxRot).coerceIn(-18f, 18f)
-                                }
-                                rotationX = if (reducedMotion || !style.isAppleLiquidGlass) {
-                                    0f
-                                } else {
-                                    absDist * -3.5f
-                                }
-                                translationY = (
-                                    if (reducedMotion) {
-                                        0f
-                                    } else if (style.isAppleLiquidGlass) {
-                                        if (isSelected) -4f + (absDist * 14f) else (absDist * 12f)
-                                    } else {
-                                        absDist * 9f
-                                    }
-                                ) * density
-                                alpha = if (reducedMotion) 1f else (1.0f - absDist * 0.16f)
+                                val combinedScale = baseScale * touchPressScale.value
+
+                                cameraDistance = 14f * density
+                                scaleX = combinedScale
+                                scaleY = combinedScale
+                                rotationY = (swipeRotY + touchTiltY.value).coerceIn(-15f, 15f)
+                                rotationX = (swipeRotX + touchTiltX.value).coerceIn(-7.5f, 7.5f)
+                                rotationZ = 0f
+                                // Perfectly level (0f) when idle; subtle recessed depth only while swiping
+                                translationY = if (reducedMotion) 0f else (settleDeadzone * 6f * density)
+                                alpha = if (reducedMotion) 1f else (1.0f - settleDeadzone * 0.14f)
                             }
                     ) {
                         VerifiedCardArtwork(
                             card = card,
                             showBalancesOnFace = true,
+                            hideBalances = hideBalances,
                             isSelected = isSelected,
                             walletAspectMode = true,
-                            specularShiftFraction = scrollOffsetState.value,
+                            specularShiftFraction = 0f,
+                            lightXProvider = {
+                                val frac = scrollOffsetState.value
+                                val swipeOffset = if (abs(frac) < 0.008f) 0f else -frac * 0.35f
+                                (lightX.value + swipeOffset).coerceIn(0f, 1f)
+                            },
+                            lightYProvider = { lightY.value },
+                            activeTiltProvider = {
+                                val frac = scrollOffsetState.value
+                                val swipeAmt = if (abs(frac) < 0.008f) 0f else abs(frac).coerceIn(0f, 1f)
+                                (maxOf(abs(touchTiltX.value) / 5.5f, abs(touchTiltY.value) / 6.5f) * 0.85f + swipeAmt * 0.65f)
+                                    .coerceIn(0f, 1f)
+                            },
                             onClick = { onCardClick(idx, card) },
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -924,81 +1123,82 @@ fun CreditCard3DCarousel(
             }
         }
 
-        if (showIndicators && cards.size > 1) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    cards.forEachIndexed { idx, card ->
-                        val active = idx == activeIndex
-                        val pillWidth by animateDpAsState(
-                            targetValue = if (active) 24.dp else 7.dp,
-                            animationSpec = if (reducedMotion) snap() else CardWiseMotion.CardDpSpring,
-                            label = "carousel_pill_w"
-                        )
-                        Box(
-                            modifier = Modifier
-                                .height(7.dp)
-                                .width(pillWidth)
-                                .clip(CircleShape)
-                                .background(
-                                    if (active) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.28f)
-                                )
-                                .then(
-                                    if (onSelectIndex != null) {
-                                        Modifier.clickable { onSelectIndex(idx) }
-                                    } else Modifier
-                                )
-                        )
-                    }
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = "${activeIndex + 1} of ${cards.size}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
-                if (onSelectIndex != null) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                        IconButton(
-                            onClick = { if (activeIndex > 0) onSelectIndex(activeIndex - 1) },
-                            enabled = activeIndex > 0,
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("carousel_prev_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                                contentDescription = "Previous card",
-                                tint = if (activeIndex > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
-                            )
-                        }
-                        IconButton(
-                            onClick = { if (activeIndex < cards.lastIndex) onSelectIndex(activeIndex + 1) },
-                            enabled = activeIndex < cards.lastIndex,
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("carousel_next_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                contentDescription = "Next card",
-                                tint = if (activeIndex < cards.lastIndex) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
-                            )
-                        }
-                    }
-                }
+            if (showIndicators && cards.size > 1) {
+                CarouselNavControlBar(
+                    cardCount = cards.size,
+                    activeIndex = activeIndex,
+                    reducedMotion = reducedMotion,
+                    onSelectIndex = onSelectIndex,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
+    }
+}
+
+@Composable
+private fun CarouselNavControlBar(
+    cardCount: Int,
+    activeIndex: Int,
+    reducedMotion: Boolean,
+    onSelectIndex: ((Int) -> Unit)?,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .testTag("carousel_indicator_row")
+            .fillMaxWidth()
+            .padding(top = 6.dp, bottom = 2.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            modifier = Modifier
+                .horizontalScroll(rememberScrollState())
+                .testTag("carousel_dots_section"),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            repeat(cardCount) { idx ->
+                val active = idx == activeIndex
+                val pillWidth by animateDpAsState(
+                    targetValue = if (active) 22.dp else 6.dp,
+                    animationSpec = if (reducedMotion) snap() else CardWiseMotion.CardDpSpring,
+                    label = "carousel_pill_w"
+                )
+                Box(
+                    modifier = Modifier
+                        .height(6.dp)
+                        .width(pillWidth)
+                        .clip(CircleShape)
+                        .background(
+                            if (active) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.28f)
+                        )
+                        .then(
+                            if (onSelectIndex != null) {
+                                Modifier.clickable { onSelectIndex(idx) }
+                            } else {
+                                Modifier
+                            }
+                        )
+                        .testTag("carousel_dot_$idx")
+                )
+            }
+        }
+        Spacer(modifier = Modifier.width(10.dp))
+        Text(
+            text = "${activeIndex + 1} of $cardCount",
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 11.sp,
+                letterSpacing = 0.2.sp
+            ),
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.80f),
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.testTag("carousel_counter_section")
+        )
     }
 }
 

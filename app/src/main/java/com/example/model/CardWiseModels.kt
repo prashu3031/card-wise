@@ -101,6 +101,12 @@ data class CreditCard(
     @get:Exclude val rewardCurrencyType: String = "POINTS",
     @get:Exclude val valuationBasisLabel: String = "",
     @get:Exclude val localBackgroundFile: String = "",
+    @get:Exclude val localThumbnailFile: String = "",
+    @get:Exclude val useCustomArtwork: Boolean = false,
+    @get:Exclude val customArtworkFitMode: String = "COVER",
+    @get:Exclude val customOverlayPreset: String = "AUTO",
+    @get:Exclude val customOverlayInkMode: String = "AUTO",
+    @get:Exclude val customArtworkHasPrintedBranding: Boolean = false,
     @get:Exclude val isUserCustomized: Boolean = false
 ) {
     val availableCredit: Double get() = (creditLimit - currentBalance).coerceAtLeast(0.0)

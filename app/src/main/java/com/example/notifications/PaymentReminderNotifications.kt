@@ -20,6 +20,7 @@ import com.example.R
 import com.example.domain.CardWiseEngine
 import com.example.domain.CountryCurrencyCatalog
 import com.example.domain.GlobalCurrencyFormatter
+import com.example.domain.PaymentPreferencesAndAuditStore
 import com.example.model.CreditCard
 import org.json.JSONArray
 import org.json.JSONObject
@@ -125,6 +126,9 @@ object PaymentReminderScheduler {
         cancelStoredAlarms(context, alarmManager)
 
         val reminderOffsets = parseReminderDays(reminderDaysCsv)
+        val disabledCardIds = PaymentPreferencesAndAuditStore.getDisabledReminderCardIds(context)
+        val customAlertDates = PaymentPreferencesAndAuditStore.getCustomAlertDates(context)
+        val (reminderHour, reminderMinute) = PaymentPreferencesAndAuditStore.getReminderTime(context)
         val targetTz = if (timeZoneId.isBlank() || timeZoneId == "AUTO") TimeZone.getDefault() else TimeZone.getTimeZone(timeZoneId)
         val isoFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
             isLenient = false
@@ -134,11 +138,59 @@ object PaymentReminderScheduler {
         val entries = mutableListOf<ScheduledAlarmEntry>()
         val usedRequestCodes = mutableSetOf<Int>()
 
-        cards.filter {
-            it.activeTracking &&
-                !it.paymentStatus.equals("PAID", ignoreCase = true) &&
-                it.paymentDueDate.isNotBlank()
+        cards.filter { card ->
+            val hasCustomDate = !customAlertDates[card.id].isNullOrBlank()
+            card.activeTracking &&
+                card.id !in disabledCardIds &&
+                (hasCustomDate || (!card.paymentStatus.equals("PAID", ignoreCase = true) && card.paymentDueDate.isNotBlank()))
         }.forEach { card ->
+            val cardLabel = "${card.bankName} ${card.cardName}".trim()
+            val digits = card.lastFourDigits.ifBlank { "Card" }
+            val cardCountry = card.countryCode.ifBlank { countryCode }
+            val balStr = GlobalCurrencyFormatter.format(card.statementBalance, card.currency, "AUTO", cardCountry)
+            val minStr = GlobalCurrencyFormatter.format(card.minimumPaymentDue, card.currency, "AUTO", cardCountry)
+
+            val customAlertIso = customAlertDates[card.id]?.trim()
+            if (!customAlertIso.isNullOrBlank()) {
+                val customParsed = try {
+                    isoFormat.parse(customAlertIso)
+                } catch (_: Exception) {
+                    null
+                } ?: return@forEach
+
+                val triggerCal = Calendar.getInstance(targetTz).apply {
+                    time = customParsed
+                    set(Calendar.HOUR_OF_DAY, reminderHour)
+                    set(Calendar.MINUTE, reminderMinute)
+                    set(Calendar.SECOND, 0)
+                    set(Calendar.MILLISECOND, 0)
+                }
+                val triggerMillis = triggerCal.timeInMillis
+                if (triggerMillis <= nowMillis) return@forEach
+
+                var reqCode = ("${card.id}|custom|$customAlertIso".hashCode() and 0x7FFFFFFF)
+                if (reqCode == 0) reqCode = 1001
+                while (!usedRequestCodes.add(reqCode)) {
+                    reqCode = (reqCode + 1) and 0x7FFFFFFF
+                }
+
+                val dueNote = if (card.paymentDueDate.isNotBlank()) {
+                    val fmtDue = CountryCurrencyCatalog.formatDateForUser(card.paymentDueDate, dateFormatPreference, cardCountry)
+                    " Due date: $fmtDue."
+                } else ""
+                val entry = ScheduledAlarmEntry(
+                    requestCode = reqCode,
+                    triggerMillis = triggerMillis,
+                    title = "Payment Alert: $cardLabel",
+                    body = "Statement $balStr (min $minStr) for •••• $digits.$dueNote",
+                    cardId = card.id,
+                    cardLabel = cardLabel
+                )
+                armAlarm(context, alarmManager, entry)
+                entries.add(entry)
+                return@forEach
+            }
+
             val dueDateParsed = try {
                 isoFormat.parse(card.paymentDueDate.trim())
             } catch (_: Exception) {
@@ -149,8 +201,8 @@ object PaymentReminderScheduler {
                 val triggerCal = Calendar.getInstance(targetTz).apply {
                     time = dueDateParsed
                     add(Calendar.DAY_OF_YEAR, -daysBefore)
-                    set(Calendar.HOUR_OF_DAY, 9)
-                    set(Calendar.MINUTE, 0)
+                    set(Calendar.HOUR_OF_DAY, reminderHour)
+                    set(Calendar.MINUTE, reminderMinute)
                     set(Calendar.SECOND, 0)
                     set(Calendar.MILLISECOND, 0)
                 }
@@ -163,16 +215,11 @@ object PaymentReminderScheduler {
                     reqCode = (reqCode + 1) and 0x7FFFFFFF
                 }
 
-                val cardLabel = "${card.bankName} ${card.cardName}".trim()
                 val title = when (daysBefore) {
                     0 -> "Payment Due Today: $cardLabel"
                     1 -> "Due Tomorrow: $cardLabel"
                     else -> "Due in $daysBefore days: $cardLabel"
                 }
-                val digits = card.lastFourDigits.ifBlank { "Card" }
-                val cardCountry = card.countryCode.ifBlank { countryCode }
-                val balStr = GlobalCurrencyFormatter.format(card.statementBalance, card.currency, "AUTO", cardCountry)
-                val minStr = GlobalCurrencyFormatter.format(card.minimumPaymentDue, card.currency, "AUTO", cardCountry)
                 val formattedDue = CountryCurrencyCatalog.formatDateForUser(card.paymentDueDate, dateFormatPreference, cardCountry)
                 val body = "Statement $balStr (min $minStr) for •••• $digits is due on $formattedDue."
 

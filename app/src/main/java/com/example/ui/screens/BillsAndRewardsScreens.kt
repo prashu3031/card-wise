@@ -32,21 +32,28 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.FlightTakeoff
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Savings
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Stars
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -56,6 +63,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -64,6 +72,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -72,18 +81,31 @@ import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
+import com.example.domain.BillsAndPaymentsEngine
+import com.example.domain.CalendarDayStatus
+import com.example.domain.CardBillSnapshot
 import com.example.domain.CardWiseEngine
 import com.example.domain.CountryCurrencyCatalog
 import com.example.domain.GlobalCurrencyFormatter
 import com.example.domain.HomeDashboardEngine
+import com.example.domain.PaymentMetadataCodec
+import com.example.domain.PaymentMethods
+import com.example.domain.PaymentPreferencesAndAuditStore
+import com.example.domain.PaymentStatuses
 import com.example.model.CreditCard
+import com.example.model.PaymentRecord
 import com.example.ui.components.CardWiseFilterPill
 import com.example.ui.components.DemoModeBanner
+import com.example.ui.components.EditPaymentDialog
 import com.example.ui.components.KpiMetricTile
+import com.example.ui.components.PaymentAuditTrailDialog
+import com.example.ui.components.RecordBillPaymentDialog
+import com.example.ui.components.ReminderSettingsDialog
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.StatusPill
 import com.example.ui.components.paymentStatusColor
@@ -102,6 +124,11 @@ import com.example.ui.theme.livelyCardSurface
 import com.example.ui.theme.livelyInnerGlassSurface
 import com.example.ui.theme.livelyTintedGlassSurface
 import com.example.viewmodel.CardWiseUiState
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 private fun formatBillCardTitle(bankName: String, cardName: String): String {
     val bank = bankName.trim()
@@ -111,6 +138,37 @@ private fun formatBillCardTitle(bankName: String, cardName: String): String {
     return if (name.startsWith(bank, ignoreCase = true)) name else "$bank $name"
 }
 
+private val CalendarMonthTitleFmt = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault())
+private val CalendarWeekdayFmt = DateTimeFormatter.ofPattern("EEE", Locale.getDefault())
+
+private fun paymentStatusBadgeColor(status: String): Color = when (PaymentStatuses.normalize(status)) {
+    PaymentStatuses.POSTED -> EmeraldPrimary
+    PaymentStatuses.REVERSED -> CrimsonError
+    PaymentStatuses.PENDING -> AmberBright
+    else -> CobaltSecondary
+}
+
+private fun paymentStatusShortSuffix(status: String): String = when (PaymentStatuses.normalize(status)) {
+    PaymentStatuses.POSTED -> "Posted"
+    PaymentStatuses.PENDING -> "Pending"
+    PaymentStatuses.REVERSED -> "Reversed"
+    PaymentStatuses.RECORDED -> "Recorded"
+    else -> ""
+}
+
+private fun billFilterLabel(code: String, count: Int): String {
+    val label = when (code) {
+        "ALL" -> "All"
+        "OVERDUE" -> "Overdue"
+        "DUE_SOON" -> "Due Soon"
+        "PENDING" -> "Pending"
+        "PARTIALLY_PAID" -> "Partially Paid"
+        "PAID" -> "Paid"
+        else -> code.replace("_", " ")
+    }
+    return "$label ($count)"
+}
+
 @Composable
 fun BillsScreen(
     uiState: CardWiseUiState,
@@ -118,11 +176,16 @@ fun BillsScreen(
     onEnableNotifications: () -> Unit,
     onSendTestNotification: () -> Unit,
     onRecordPayment: (CreditCard, Double, String, String) -> Unit,
+    onRecordBillPayment: ((CreditCard, Double, String, String, String, String, String, String) -> Unit)? = null,
+    onUpdatePaymentRecord: (PaymentRecord, String, String, String, String, String) -> Unit = { _, _, _, _, _, _ -> },
+    onDeletePaymentRecord: (PaymentRecord) -> Unit = {},
+    onResyncPaymentAlerts: () -> Unit = {},
     onGenerateReminders: () -> Unit,
     onOpenNotifications: () -> Unit,
     onSwitchMode: (Boolean) -> Unit,
     listState: LazyListState = rememberLazyListState()
 ) {
+    val context = LocalContext.current
     val style = LocalCardWiseVisualStyle.current
     val portfolio = uiState.portfolio
     val profile = portfolio.profile
@@ -130,423 +193,633 @@ fun BillsScreen(
     val fxRates = uiState.fxSnapshot.ratesFromUsd
     val fxRate = profile.usdToInrRate
     val cards = portfolio.cards
+    val reducedMotion = com.example.ui.theme.rememberPrefersReducedMotion()
+    val today = remember { LocalDate.now() }
 
     var statusFilter by remember { mutableStateOf("ALL") }
-    var paymentDialogCard by remember { mutableStateOf<CreditCard?>(null) }
+    var paymentDialogSnapshot by remember { mutableStateOf<CardBillSnapshot?>(null) }
+    var editingPayment by remember { mutableStateOf<PaymentRecord?>(null) }
+    var showAuditDialog by remember { mutableStateOf(false) }
+    var showReminderSettingsDialog by remember { mutableStateOf(false) }
+    var showAllPayments by remember { mutableStateOf(false) }
+    var displayedMonth by remember { mutableStateOf(YearMonth.from(today)) }
     var selectedCalendarDay by remember { mutableStateOf<Int?>(null) }
-    val reducedMotion = com.example.ui.theme.rememberPrefersReducedMotion()
+    var prefsRefreshTick by remember { mutableIntStateOf(0) }
 
-    val (totalStatement, totalMinDue, totalClearAll, overdueTotal) = remember(cards, prefCurrency, fxRates, fxRate) {
-        var stmt = 0.0
-        var minDue = 0.0
-        var clearAll = 0.0
-        var overdue = 0.0
-        cards.forEach { card ->
-            val convStmt = GlobalCurrencyFormatter.convert(card.statementBalance, card.currency, prefCurrency, fxRates, fxRate)
-            stmt += convStmt
-            if (card.paymentStatus != "PAID") {
-                clearAll += convStmt
-                minDue += GlobalCurrencyFormatter.convert(card.minimumPaymentDue, card.currency, prefCurrency, fxRates, fxRate)
-            }
-            if (card.paymentStatus == "OVERDUE") {
-                overdue += convStmt
-            }
-        }
-        listOf(stmt, minDue, clearAll, overdue)
+    // Single source of truth for all KPIs, balances, and derived statuses
+    val summary = remember(cards, portfolio.payments, portfolio.transactions, prefCurrency, fxRates, fxRate, today) {
+        BillsAndPaymentsEngine.computePortfolioSummary(
+            cards = cards,
+            payments = portfolio.payments,
+            transactions = portfolio.transactions,
+            displayCurrency = prefCurrency,
+            fxRatesFromUsd = fxRates,
+            usdToInrRate = fxRate,
+            today = today
+        )
     }
 
-    val filteredCards = remember(cards, statusFilter) {
-        cards.filter { statusFilter == "ALL" || it.paymentStatus == statusFilter }
-            .sortedBy { it.paymentDueDate }
+    val snapshotByCardId = remember(summary.cardSnapshots) {
+        summary.cardSnapshots.associateBy { it.card.id }
     }
-    val recentPayments = remember(portfolio.payments) {
-        portfolio.payments.sortedByDescending { it.paymentDate }.take(10)
+
+    val calendarDays = remember(displayedMonth, summary.cardSnapshots, today) {
+        BillsAndPaymentsEngine.buildMonthCalendar(displayedMonth, summary.cardSnapshots, today)
     }
-    val calendarDays = remember { (1..31).toList() }
+
+    val lastSyncMillis = remember(prefsRefreshTick) {
+        PaymentPreferencesAndAuditStore.getLastSyncMillis(context)
+    }
+    val (reminderHour, reminderMinute) = remember(prefsRefreshTick) {
+        PaymentPreferencesAndAuditStore.getReminderTime(context)
+    }
+    val disabledReminderCardIds = remember(prefsRefreshTick) {
+        PaymentPreferencesAndAuditStore.getDisabledReminderCardIds(context)
+    }
+    val customAlertDates = remember(prefsRefreshTick) {
+        PaymentPreferencesAndAuditStore.getCustomAlertDates(context)
+    }
+    val customAlertCount = remember(cards, customAlertDates) {
+        cards.count { !customAlertDates[it.id].isNullOrBlank() }
+    }
+    val enabledAlertCardsCount = remember(cards, disabledReminderCardIds) {
+        cards.count { it.id !in disabledReminderCardIds }
+    }
+    val reminderTimeLabel = remember(reminderHour, reminderMinute) {
+        PaymentPreferencesAndAuditStore.formatReminderTime(reminderHour, reminderMinute)
+    }
+    val deviceTimezoneLabel = remember {
+        ZoneId.systemDefault().id
+    }
+
     val statusFilters = remember { listOf("ALL", "OVERDUE", "DUE_SOON", "PENDING", "PARTIALLY_PAID", "PAID") }
+    val filterCounts = remember(summary) {
+        mapOf(
+            "ALL" to summary.cardSnapshots.size,
+            "OVERDUE" to summary.overdueCardCount,
+            "DUE_SOON" to summary.dueSoonCardCount,
+            "PENDING" to summary.pendingCardCount,
+            "PARTIALLY_PAID" to summary.partiallyPaidCardCount,
+            "PAID" to summary.paidCardCount
+        )
+    }
+
+    val filteredSnapshots = remember(summary.cardSnapshots, statusFilter) {
+        summary.cardSnapshots
+            .filter { statusFilter == "ALL" || it.derivedStatus == statusFilter }
+            .sortedWith(
+                compareBy<CardBillSnapshot> {
+                    when (it.derivedStatus) {
+                        "OVERDUE" -> 0
+                        "DUE_SOON" -> 1
+                        "PARTIALLY_PAID" -> 2
+                        "PENDING" -> 3
+                        else -> 4
+                    }
+                }.thenBy { it.card.paymentDueDate.ifBlank { "9999-99-99" } }
+            )
+    }
+
+    val filteredCardIds = remember(filteredSnapshots) {
+        filteredSnapshots.map { it.card.id }.toSet()
+    }
+
+    val matchingPayments = remember(portfolio.payments, statusFilter, filteredCardIds) {
+        portfolio.payments
+            .filter { statusFilter == "ALL" || it.cardId in filteredCardIds }
+            .sortedWith(compareByDescending<PaymentRecord> { it.paymentDate }.thenByDescending { it.id })
+    }
+    val displayedPayments = remember(matchingPayments, showAllPayments) {
+        if (showAllPayments) matchingPayments else matchingPayments.take(5)
+    }
+
+    val unpaidCardCount = remember(summary.cardSnapshots) {
+        summary.cardSnapshots.count { it.derivedStatus != "PAID" }
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
-    LazyColumn(
-        state = listState,
-        modifier = Modifier.fillMaxSize().testTag("bills_screen"),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 112.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        if (uiState.isDemoMode) {
-            item { DemoModeBanner(isDemoMode = true, onSwitchMode = { onSwitchMode(false) }) }
-        }
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize().testTag("bills_screen"),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 112.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            if (uiState.isDemoMode) {
+                item { DemoModeBanner(isDemoMode = true, onSwitchMode = { onSwitchMode(false) }) }
+            }
 
-        // Bill KPIs
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max)
-                ) {
-                    KpiMetricTile(
-                        title = "Unpaid Balance",
-                        value = CardWiseEngine.formatMoney(totalClearAll, prefCurrency),
-                        subtitle = "Unpaid cycle total",
-                        icon = Icons.Default.Payments,
-                        accentColor = CobaltSecondary,
-                        widgetPalette = style.spendingWidget,
-                        modifier = Modifier.weight(1f).fillMaxHeight()
-                    )
-                    KpiMetricTile(
-                        title = "Total Min Due",
-                        value = CardWiseEngine.formatMoney(totalMinDue, prefCurrency),
-                        subtitle = "Across unpaid cards",
-                        icon = Icons.Default.AccountBalance,
-                        accentColor = AmberBright,
-                        widgetPalette = style.upcomingPaymentsWidget,
-                        modifier = Modifier.weight(1f).fillMaxHeight()
-                    )
-                }
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max)
-                ) {
-                    KpiMetricTile(
-                        title = "Overdue Balance",
-                        value = CardWiseEngine.formatMoney(overdueTotal, prefCurrency),
-                        subtitle = "${cards.count { it.paymentStatus == "OVERDUE" }} card(s) overdue",
-                        icon = Icons.Default.NotificationsActive,
-                        accentColor = if (overdueTotal > 0) CrimsonError else EmeraldPrimary,
-                        widgetPalette = if (overdueTotal > 0) style.rewardsWidget else style.totalLimitWidget,
-                        modifier = Modifier.weight(1f).fillMaxHeight()
-                    )
-                    KpiMetricTile(
-                        title = "Statement Total",
-                        value = CardWiseEngine.formatMoney(totalStatement, prefCurrency),
-                        subtitle = "${cards.count { it.paymentStatus == "PAID" }} paid",
-                        icon = Icons.Default.CheckCircle,
-                        accentColor = EmeraldPrimary,
-                        widgetPalette = style.availableCreditWidget,
-                        modifier = Modifier.weight(1f).fillMaxHeight()
-                    )
+            if (uiState.isLoading) {
+                item {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .livelyCardSurface(shape = RoundedCornerShape(16.dp))
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "Refreshing statement balances & payment records...",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    }
                 }
             }
-        }
 
-        // Monthly Payment Calendar Strip (Days 1..31 with compact symmetrical Liquid Glass cells)
-        item {
-            val calPalette = style.upcomingPaymentsWidget
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .livelyTintedGlassSurface(
-                        palette = calPalette,
-                        shape = RoundedCornerShape(22.dp),
-                        borderWidth = 1.2.dp,
-                        tier = GlassMaterialTier.FROSTED_GLASS
-                    )
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+            if (!uiState.errorMessage.isNullOrBlank()) {
+                item {
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(28.dp)
-                                .livelyInnerGlassSurface(
-                                    shape = RoundedCornerShape(9.dp),
-                                    tintColor = calPalette.accent.copy(alpha = if (style.isDark) 0.22f else 0.14f),
-                                    accentColor = calPalette.accent,
-                                    tier = GlassMaterialTier.CLEAR_GLASS
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                Icons.Default.CalendarMonth,
-                                contentDescription = null,
-                                tint = calPalette.accent,
-                                modifier = Modifier.size(15.dp)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .livelyInnerGlassSurface(
+                                shape = RoundedCornerShape(16.dp),
+                                tintColor = CrimsonError.copy(alpha = if (style.isDark) 0.24f else 0.12f),
+                                accentColor = CrimsonError,
+                                tier = GlassMaterialTier.CLEAR_GLASS
                             )
-                        }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Default.ErrorOutline, contentDescription = null, tint = CrimsonError, modifier = Modifier.size(18.dp))
                         Text(
-                            text = "Monthly Payment Calendar",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = calPalette.ink,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            text = uiState.errorMessage,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f)
                         )
                     }
-                    Box(
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .clickable(onClick = onGenerateReminders),
-                        contentAlignment = Alignment.CenterEnd
+                }
+            }
+
+            // 1. Summary Cards — 4 distinct metrics with explicit calculations
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .height(28.dp)
-                                .livelyInnerGlassSurface(
-                                    shape = RoundedCornerShape(50),
-                                    tintColor = calPalette.accent.copy(alpha = if (style.isDark) 0.22f else 0.12f),
-                                    accentColor = calPalette.accent,
-                                    tier = GlassMaterialTier.CLEAR_GLASS
-                                )
-                                .padding(horizontal = 11.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "Sync",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = calPalette.accent,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
+                        KpiMetricTile(
+                            title = "Total Outstanding",
+                            value = CardWiseEngine.formatMoney(summary.totalOutstanding, prefCurrency),
+                            subtitle = "Current card balances",
+                            icon = Icons.Default.AccountBalance,
+                            accentColor = CobaltSecondary,
+                            widgetPalette = style.totalLimitWidget,
+                            modifier = Modifier.weight(1f).fillMaxHeight()
+                        )
+                        KpiMetricTile(
+                            title = "Remaining Stmt",
+                            value = CardWiseEngine.formatMoney(summary.remainingStatementTotal, prefCurrency),
+                            subtitle = "After credits & pending",
+                            icon = Icons.Default.Payments,
+                            accentColor = CobaltSecondary,
+                            widgetPalette = style.spendingWidget,
+                            modifier = Modifier.weight(1f).fillMaxHeight()
+                        )
+                    }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max)
+                    ) {
+                        KpiMetricTile(
+                            title = "Total Min Due",
+                            value = CardWiseEngine.formatMoney(summary.totalMinimumDue, prefCurrency),
+                            subtitle = "$unpaidCardCount unpaid card(s)",
+                            icon = Icons.Default.CalendarMonth,
+                            accentColor = AmberBright,
+                            widgetPalette = style.upcomingPaymentsWidget,
+                            modifier = Modifier.weight(1f).fillMaxHeight()
+                        )
+                        KpiMetricTile(
+                            title = "Overdue Amount",
+                            value = CardWiseEngine.formatMoney(summary.overdueAmount, prefCurrency),
+                            subtitle = if (summary.overdueCardCount > 0) {
+                                "${summary.overdueCardCount} card(s) overdue"
+                            } else {
+                                "${summary.paidCardCount} card(s) paid"
+                            },
+                            icon = if (summary.overdueAmount > 0.0) Icons.Default.NotificationsActive else Icons.Default.CheckCircle,
+                            accentColor = if (summary.overdueAmount > 0.0) CrimsonError else EmeraldPrimary,
+                            widgetPalette = if (summary.overdueAmount > 0.0) style.rewardsWidget else style.availableCreditWidget,
+                            modifier = Modifier.weight(1f).fillMaxHeight()
+                        )
                     }
                 }
+            }
 
-                val dueDayMap = remember(cards) { cards.groupBy { it.paymentDueDay } }
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy((-4).dp),
-                    contentPadding = PaddingValues(vertical = 2.dp)
+            // 2. Monthly Payment Calendar (real YearMonth, month nav, today highlight, Green/Orange/Red indicators)
+            item {
+                val calPalette = style.upcomingPaymentsWidget
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .livelyTintedGlassSurface(
+                            palette = calPalette,
+                            shape = RoundedCornerShape(22.dp),
+                            borderWidth = 1.2.dp,
+                            tier = GlassMaterialTier.FROSTED_GLASS
+                        )
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(calendarDays, key = { it }) { day ->
-                        val dueCards = dueDayMap[day].orEmpty()
-                        val hasOverdue = dueCards.any { it.paymentStatus == "OVERDUE" }
-                        val hasDue = dueCards.isNotEmpty()
-                        val isSelected = selectedCalendarDay == day
-                        val badgeColor = when {
-                            hasOverdue -> CrimsonError
-                            hasDue -> EmeraldPrimary
-                            else -> Color.Transparent
-                        }
-                        val activeAccent = when {
-                            hasDue -> badgeColor
-                            else -> calPalette.accent
+                    // Header row + Sync button
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .livelyInnerGlassSurface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        tintColor = calPalette.accent.copy(alpha = if (style.isDark) 0.22f else 0.14f),
+                                        accentColor = calPalette.accent,
+                                        tier = GlassMaterialTier.CLEAR_GLASS
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    Icons.Default.CalendarMonth,
+                                    contentDescription = null,
+                                    tint = calPalette.accent,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Monthly Payment Calendar",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = calPalette.ink,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = PaymentPreferencesAndAuditStore.formatLastSyncLabel(lastSyncMillis),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = calPalette.subtleInk,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                         Box(
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
-                                .semantics {
-                                    this.selected = isSelected
-                                    this.contentDescription = if (hasDue) {
-                                        "Day $day, ${dueCards.size} payment${if (dueCards.size == 1) "" else "s"} due"
-                                    } else {
-                                        "Day $day, no payments due"
-                                    }
-                                }
                                 .clickable {
-                                    selectedCalendarDay = if (isSelected) null else day
+                                    onGenerateReminders()
+                                    onResyncPaymentAlerts()
+                                    PaymentPreferencesAndAuditStore.markCalendarSyncedNow(context)
+                                    prefsRefreshTick++
                                 }
-                                .testTag("calendar_day_$day"),
-                            contentAlignment = Alignment.Center
+                                .testTag("calendar_sync_button"),
+                            contentAlignment = Alignment.CenterEnd
                         ) {
-                            Column(
+                            Row(
                                 modifier = Modifier
-                                    .width(36.dp)
-                                    .height(42.dp)
+                                    .height(30.dp)
                                     .livelyInnerGlassSurface(
-                                        shape = RoundedCornerShape(10.dp),
-                                        tintColor = when {
-                                            isSelected -> activeAccent.copy(alpha = if (style.isDark) 0.42f else 0.28f)
-                                            hasDue -> badgeColor.copy(alpha = if (style.isDark) 0.24f else 0.16f)
-                                            else -> calPalette.innerSurface
-                                        },
-                                        accentColor = if (isSelected || hasDue) activeAccent else calPalette.accent,
-                                        tier = if (isSelected) GlassMaterialTier.ELEVATED_GLASS else GlassMaterialTier.CLEAR_GLASS
+                                        shape = RoundedCornerShape(50),
+                                        tintColor = calPalette.accent.copy(alpha = if (style.isDark) 0.22f else 0.13f),
+                                        accentColor = calPalette.accent,
+                                        tier = GlassMaterialTier.CLEAR_GLASS
                                     )
-                                    .then(
-                                        if (isSelected) {
-                                            Modifier.border(1.4.dp, activeAccent, RoundedCornerShape(10.dp))
-                                        } else {
-                                            Modifier
-                                        }
-                                    ),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center
+                                    .padding(horizontal = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Text(
-                                    text = "$day",
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontFamily = DisplayFontFamily,
-                                        fontSize = 12.sp,
-                                        lineHeight = 13.sp,
-                                        letterSpacing = 0.sp,
-                                        fontWeight = if (isSelected || hasDue) FontWeight.Bold else FontWeight.Medium,
-                                        fontFeatureSettings = "tnum",
-                                        platformStyle = PlatformTextStyle(includeFontPadding = false)
-                                    ),
-                                    textAlign = TextAlign.Center,
-                                    color = when {
-                                        isSelected -> activeAccent
-                                        hasDue -> badgeColor
-                                        else -> calPalette.ink.copy(alpha = 0.78f)
-                                    },
-                                    maxLines = 1
+                                Icon(
+                                    Icons.Default.Sync,
+                                    contentDescription = null,
+                                    tint = calPalette.accent,
+                                    modifier = Modifier.size(13.dp)
                                 )
-                                Spacer(Modifier.height(3.dp))
-                                Box(
-                                    modifier = Modifier
-                                        .size(5.dp)
-                                        .clip(CircleShape)
-                                        .background(
-                                            when {
-                                                hasDue -> badgeColor
-                                                isSelected -> activeAccent.copy(alpha = 0.70f)
-                                                else -> Color.Transparent
-                                            }
-                                        )
+                                Text(
+                                    text = "Sync",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = calPalette.accent,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
                         }
                     }
-                }
 
-                AnimatedVisibility(
-                    visible = selectedCalendarDay != null,
-                    enter = com.example.ui.theme.CardWiseMotion.accordionEnter(reducedMotion),
-                    exit = com.example.ui.theme.CardWiseMotion.accordionExit(reducedMotion)
-                ) {
-                    val activeDay = selectedCalendarDay ?: return@AnimatedVisibility
-                    val dayCards = dueDayMap[activeDay].orEmpty()
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 6.dp)
-                            .livelyInnerGlassSurface(
-                                shape = RoundedCornerShape(14.dp),
-                                tintColor = calPalette.innerSurface,
-                                accentColor = if (dayCards.any { it.paymentStatus == "OVERDUE" }) CrimsonError else calPalette.accent,
-                                tier = GlassMaterialTier.FROSTED_GLASS
-                            )
-                            .padding(horizontal = 12.dp, vertical = 10.dp)
-                            .testTag("calendar_day_detail_panel"),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    // Month navigation row (< Month Year >)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                        IconButton(
+                            onClick = {
+                                displayedMonth = displayedMonth.minusMonths(1)
+                                selectedCalendarDay = null
+                            },
+                            modifier = Modifier.minimumInteractiveComponentSize().testTag("calendar_prev_month")
                         ) {
-                            Text(
-                                text = if (dayCards.isEmpty()) {
-                                    "Day $activeDay • No payments due"
-                                } else {
-                                    "Day $activeDay • ${dayCards.size} due"
-                                },
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = calPalette.ink,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Text(
-                                text = "Clear",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = calPalette.accent,
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .clickable { selectedCalendarDay = null }
-                                    .padding(horizontal = 6.dp, vertical = 4.dp)
-                                    .testTag("calendar_day_clear")
+                            Icon(
+                                Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                                contentDescription = "Previous month",
+                                tint = calPalette.ink
                             )
                         }
-                        dayCards.forEach { card ->
-                            val statusTone = when (card.paymentStatus) {
-                                "OVERDUE" -> CrimsonError
-                                "PAID" -> EmeraldPrimary
+                        Text(
+                            text = displayedMonth.format(CalendarMonthTitleFmt),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = calPalette.ink,
+                            modifier = Modifier.clickable {
+                                displayedMonth = YearMonth.from(today)
+                                selectedCalendarDay = today.dayOfMonth
+                            }
+                        )
+                        IconButton(
+                            onClick = {
+                                displayedMonth = displayedMonth.plusMonths(1)
+                                selectedCalendarDay = null
+                            },
+                            modifier = Modifier.minimumInteractiveComponentSize().testTag("calendar_next_month")
+                        ) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = "Next month",
+                                tint = calPalette.ink
+                            )
+                        }
+                    }
+
+                    // Days strip for real YearMonth
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        contentPadding = PaddingValues(vertical = 2.dp)
+                    ) {
+                        items(calendarDays, key = { it.date.toString() }) { dayInfo ->
+                            val hasDue = dayInfo.bills.isNotEmpty()
+                            val isSelected = selectedCalendarDay == dayInfo.dayOfMonth
+                            val badgeColor = when (dayInfo.statusKind) {
+                                CalendarDayStatus.OVERDUE -> CrimsonError
+                                CalendarDayStatus.DUE_SOON -> AmberBright
+                                CalendarDayStatus.PAID -> EmeraldPrimary
+                                CalendarDayStatus.UPCOMING -> calPalette.accent
+                                CalendarDayStatus.NONE -> Color.Transparent
+                            }
+                            val activeAccent = when {
+                                hasDue -> badgeColor
+                                dayInfo.isToday -> MaterialTheme.colorScheme.primary
                                 else -> calPalette.accent
                             }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                            Box(
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .semantics {
+                                        this.selected = isSelected
+                                        this.contentDescription = if (hasDue) {
+                                            "${dayInfo.date}, ${dayInfo.bills.size} bill${if (dayInfo.bills.size == 1) "" else "s"}"
+                                        } else {
+                                            "${dayInfo.date}, no bills due"
+                                        }
+                                    }
+                                    .clickable {
+                                        selectedCalendarDay = if (isSelected) null else dayInfo.dayOfMonth
+                                    }
+                                    .testTag("calendar_day_${dayInfo.dayOfMonth}"),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Box(
+                                Column(
                                     modifier = Modifier
-                                        .size(7.dp)
-                                        .clip(CircleShape)
-                                        .background(statusTone)
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
+                                        .width(40.dp)
+                                        .height(50.dp)
+                                        .livelyInnerGlassSurface(
+                                            shape = RoundedCornerShape(11.dp),
+                                            tintColor = when {
+                                                isSelected -> activeAccent.copy(alpha = if (style.isDark) 0.40f else 0.25f)
+                                                hasDue -> badgeColor.copy(alpha = if (style.isDark) 0.22f else 0.14f)
+                                                dayInfo.isToday -> MaterialTheme.colorScheme.primary.copy(alpha = if (style.isDark) 0.18f else 0.10f)
+                                                else -> calPalette.innerSurface
+                                            },
+                                            accentColor = if (isSelected || hasDue || dayInfo.isToday) activeAccent else calPalette.accent,
+                                            tier = if (isSelected) GlassMaterialTier.ELEVATED_GLASS else GlassMaterialTier.CLEAR_GLASS
+                                        )
+                                        .then(
+                                            when {
+                                                isSelected -> Modifier.border(1.5.dp, activeAccent, RoundedCornerShape(11.dp))
+                                                dayInfo.isToday -> Modifier.border(1.2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.72f), RoundedCornerShape(11.dp))
+                                                else -> Modifier
+                                            }
+                                        ),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center
+                                ) {
                                     Text(
-                                        text = formatBillCardTitle(card.bankName, card.cardName),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = calPalette.ink,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        text = dayInfo.date.dayOfWeek.let { dayInfo.date.format(CalendarWeekdayFmt).take(1) },
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontSize = 9.sp,
+                                            lineHeight = 10.sp,
+                                            fontWeight = if (dayInfo.isToday) FontWeight.Bold else FontWeight.Medium,
+                                            platformStyle = PlatformTextStyle(includeFontPadding = false)
+                                        ),
+                                        color = if (dayInfo.isToday) MaterialTheme.colorScheme.primary else calPalette.subtleInk,
+                                        maxLines = 1
                                     )
+                                    Spacer(Modifier.height(2.dp))
                                     Text(
-                                        text = "${CardWiseEngine.formatMoney(card.statementBalance, card.currency)} • ${card.paymentStatus.replace("_", " ")}",
-                                        style = MaterialTheme.typography.labelSmall.asFinancialAmount(),
-                                        color = calPalette.subtleInk,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        text = "${dayInfo.dayOfMonth}",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontFamily = DisplayFontFamily,
+                                            fontSize = 12.sp,
+                                            lineHeight = 13.sp,
+                                            fontWeight = if (isSelected || hasDue || dayInfo.isToday) FontWeight.Bold else FontWeight.Medium,
+                                            fontFeatureSettings = "tnum",
+                                            platformStyle = PlatformTextStyle(includeFontPadding = false)
+                                        ),
+                                        textAlign = TextAlign.Center,
+                                        color = when {
+                                            isSelected -> activeAccent
+                                            hasDue -> badgeColor
+                                            dayInfo.isToday -> MaterialTheme.colorScheme.primary
+                                            else -> calPalette.ink.copy(alpha = 0.80f)
+                                        },
+                                        maxLines = 1
+                                    )
+                                    Spacer(Modifier.height(3.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .size(5.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                when {
+                                                    hasDue -> badgeColor
+                                                    dayInfo.isToday -> MaterialTheme.colorScheme.primary
+                                                    else -> Color.Transparent
+                                                }
+                                            )
                                     )
                                 }
-                                Box(
+                            }
+                        }
+                    }
+
+                    // Color legend (never treat reminders as completed payments)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        CalendarLegendDot(color = EmeraldPrimary, label = "Paid", ink = calPalette.subtleInk)
+                        CalendarLegendDot(color = AmberBright, label = "Due / Pending", ink = calPalette.subtleInk)
+                        CalendarLegendDot(color = CrimsonError, label = "Overdue", ink = calPalette.subtleInk)
+                    }
+
+                    AnimatedVisibility(
+                        visible = selectedCalendarDay != null,
+                        enter = com.example.ui.theme.CardWiseMotion.accordionEnter(reducedMotion),
+                        exit = com.example.ui.theme.CardWiseMotion.accordionExit(reducedMotion)
+                    ) {
+                        val activeDay = selectedCalendarDay ?: return@AnimatedVisibility
+                        val daySummary = calendarDays.firstOrNull { it.dayOfMonth == activeDay } ?: return@AnimatedVisibility
+                        val dayBills = daySummary.bills
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 2.dp)
+                                .livelyInnerGlassSurface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    tintColor = calPalette.innerSurface,
+                                    accentColor = if (daySummary.statusKind == CalendarDayStatus.OVERDUE) CrimsonError else calPalette.accent,
+                                    tier = GlassMaterialTier.FROSTED_GLASS
+                                )
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                                .testTag("calendar_day_detail_panel"),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = buildString {
+                                        append(daySummary.date.format(DateTimeFormatter.ofPattern("MMM d", Locale.getDefault())))
+                                        if (daySummary.isToday) append(" (Today)")
+                                        append(" • ")
+                                        if (dayBills.isEmpty()) append("No bills due") else append("${dayBills.size} bill(s)")
+                                    },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = calPalette.ink,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    text = "Clear",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = calPalette.accent,
                                     modifier = Modifier
                                         .minimumInteractiveComponentSize()
-                                        .clickable { paymentDialogCard = card },
-                                    contentAlignment = Alignment.CenterEnd
+                                        .clickable { selectedCalendarDay = null }
+                                        .padding(horizontal = 6.dp, vertical = 4.dp)
+                                        .testTag("calendar_day_clear")
+                                )
+                            }
+                            dayBills.forEach { snap ->
+                                val statusTone = when (snap.derivedStatus) {
+                                    "OVERDUE" -> CrimsonError
+                                    "PAID" -> EmeraldPrimary
+                                    "DUE_SOON", "PARTIALLY_PAID", "PENDING" -> AmberBright
+                                    else -> calPalette.accent
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .height(26.dp)
-                                            .livelyInnerGlassSurface(
-                                                shape = RoundedCornerShape(50),
-                                                tintColor = statusTone.copy(alpha = if (style.isDark) 0.28f else 0.14f),
-                                                accentColor = statusTone,
-                                                tier = GlassMaterialTier.CLEAR_GLASS
-                                            )
-                                            .padding(horizontal = 10.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
+                                            .size(7.dp)
+                                            .clip(CircleShape)
+                                            .background(statusTone)
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = "Pay",
-                                            style = MaterialTheme.typography.labelSmall,
+                                            text = formatBillCardTitle(snap.card.bankName, snap.card.cardName),
+                                            style = MaterialTheme.typography.bodySmall,
                                             fontWeight = FontWeight.SemiBold,
-                                            color = statusTone,
-                                            maxLines = 1
+                                            color = calPalette.ink,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
+                                        Text(
+                                            text = "${CardWiseEngine.formatMoney(snap.remainingStatementBalance, snap.card.currency)} rem • ${snap.derivedStatus.replace("_", " ")}",
+                                            style = MaterialTheme.typography.labelSmall.asFinancialAmount(),
+                                            color = calPalette.subtleInk,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .clickable { paymentDialogSnapshot = snap },
+                                        contentAlignment = Alignment.CenterEnd
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .height(28.dp)
+                                                .livelyInnerGlassSurface(
+                                                    shape = RoundedCornerShape(50),
+                                                    tintColor = statusTone.copy(alpha = if (style.isDark) 0.28f else 0.14f),
+                                                    accentColor = statusTone,
+                                                    tier = GlassMaterialTier.CLEAR_GLASS
+                                                )
+                                                .padding(horizontal = 12.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = "Pay",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = statusTone,
+                                                maxLines = 1
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
                     }
+
+                    Text(
+                        text = "Manual payment tracking only — CardWise never initiates bank transfers automatically.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = calPalette.subtleInk
+                    )
                 }
-
-                Spacer(Modifier.height(6.dp))
-
-                Text(
-                    text = "Manual payment tracking only — CardWise never initiates bank transfers automatically.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = calPalette.subtleInk
-                )
             }
-        }
 
-        // Phone Payment Alerts status & quick test
-        item {
-            val alertsPalette = if (hasNotificationPermission) style.totalLimitWidget else style.upcomingPaymentsWidget
-            val statusSubtitle = when {
-                !hasNotificationPermission ->
-                    "Allow notifications for 9:00 AM alerts (${portfolio.profile.reminderDaysCsv} days before due)."
-                uiState.scheduledAlarmCount > 0 ->
-                    "${uiState.scheduledAlarmCount} alert(s) scheduled • Next: ${uiState.nextScheduledAlarmLabel ?: "Upcoming cycle"}"
-                else ->
-                    "Enabled for ${portfolio.profile.reminderDaysCsv} days before due at 9:00 AM."
-            }
-            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                val stackAction = maxWidth < 400.dp
+            // 3. Phone Payment Alerts (configurable time, timezone, per-card toggles, permission fallback)
+            item {
+                val alertsPalette = if (hasNotificationPermission) style.totalLimitWidget else style.upcomingPaymentsWidget
+                val customHint = if (customAlertCount > 0) " • $customAlertCount custom date(s)" else ""
+                val statusSubtitle = when {
+                    !hasNotificationPermission ->
+                        "Notifications are disabled. Enable for $reminderTimeLabel ($deviceTimezoneLabel) alerts on $enabledAlertCardsCount/${cards.size} card(s)$customHint."
+                    uiState.scheduledAlarmCount > 0 ->
+                        "${uiState.scheduledAlarmCount} alert(s) • $reminderTimeLabel ($deviceTimezoneLabel) • $enabledAlertCardsCount/${cards.size} cards$customHint\nNext: ${uiState.nextScheduledAlarmLabel ?: "Upcoming cycle"}"
+                    else ->
+                        "Daily check at $reminderTimeLabel ($deviceTimezoneLabel) • $enabledAlertCardsCount/${cards.size} cards active$customHint"
+                }
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -585,7 +858,7 @@ fun BillsScreen(
                         }
                         Column(
                             modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -613,45 +886,51 @@ fun BillsScreen(
                                 color = alertsPalette.subtleInk
                             )
                         }
-                        if (!stackAction) {
-                            val btnAccent = if (hasNotificationPermission) alertsPalette.accent else MaterialTheme.colorScheme.primary
-                            Box(
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .clickable(onClick = if (hasNotificationPermission) onSendTestNotification else onEnableNotifications)
-                                    .testTag(if (hasNotificationPermission) "bills_test_alert_button" else "bills_enable_alerts_button"),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .height(38.dp)
-                                        .livelyInnerGlassSurface(
-                                            shape = RoundedCornerShape(12.dp),
-                                            tintColor = btnAccent.copy(alpha = if (style.isDark) 0.24f else 0.14f),
-                                            accentColor = btnAccent,
-                                            tier = GlassMaterialTier.CLEAR_GLASS
-                                        )
-                                        .padding(horizontal = 14.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = if (hasNotificationPermission) "Test Alert" else "Enable",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = btnAccent,
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
-                                }
-                            }
-                        }
                     }
 
-                    if (stackAction) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .minimumInteractiveComponentSize()
+                                .clickable { showReminderSettingsDialog = true }
+                                .testTag("bills_configure_alerts_button"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(38.dp)
+                                    .livelyInnerGlassSurface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        tintColor = alertsPalette.innerSurface,
+                                        accentColor = alertsPalette.accent,
+                                        tier = GlassMaterialTier.CLEAR_GLASS
+                                    )
+                                    .padding(horizontal = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Icon(Icons.Default.Settings, contentDescription = null, tint = alertsPalette.ink, modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text(
+                                    text = "Configure",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = alertsPalette.ink,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+
                         val btnAccent = if (hasNotificationPermission) alertsPalette.accent else MaterialTheme.colorScheme.primary
                         Box(
                             modifier = Modifier
-                                .fillMaxWidth()
+                                .weight(1f)
                                 .minimumInteractiveComponentSize()
                                 .clickable(onClick = if (hasNotificationPermission) onSendTestNotification else onEnableNotifications)
                                 .testTag(if (hasNotificationPermission) "bills_test_alert_button" else "bills_enable_alerts_button"),
@@ -660,10 +939,10 @@ fun BillsScreen(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(40.dp)
+                                    .height(38.dp)
                                     .livelyInnerGlassSurface(
-                                        shape = RoundedCornerShape(13.dp),
-                                        tintColor = btnAccent.copy(alpha = if (style.isDark) 0.24f else 0.15f),
+                                        shape = RoundedCornerShape(12.dp),
+                                        tintColor = btnAccent.copy(alpha = if (style.isDark) 0.24f else 0.14f),
                                         accentColor = btnAccent,
                                         tier = GlassMaterialTier.CLEAR_GLASS
                                     ),
@@ -671,7 +950,7 @@ fun BillsScreen(
                             ) {
                                 Text(
                                     text = if (hasNotificationPermission) "Test Alert" else "Enable Alerts",
-                                    style = MaterialTheme.typography.labelLarge,
+                                    style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.SemiBold,
                                     color = btnAccent,
                                     maxLines = 1,
@@ -682,80 +961,130 @@ fun BillsScreen(
                     }
                 }
             }
-        }
 
-        // Status filter pills (compact Liquid Glass)
-        item {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(statusFilters, key = { it }) { status ->
-                    CardWiseFilterPill(
-                        label = status.replace("_", " "),
-                        selected = statusFilter == status,
-                        onClick = { statusFilter = status },
-                        compact = true
-                    )
-                }
-            }
-        }
-
-        // Card Bill Items (Rewards Snapshot-style tinted Liquid Glass + inner metric wells)
-        items(filteredCards, key = { it.id }) { card ->
-            val cardPalette = when (card.paymentStatus) {
-                "PAID" -> style.totalLimitWidget
-                "OVERDUE" -> style.rewardsWidget
-                "DUE_SOON" -> style.upcomingPaymentsWidget
-                "PARTIALLY_PAID" -> style.annualFeesWidget
-                else -> style.spendingWidget
-            }
-            val formattedDue = if (card.paymentDueDate.isNotBlank()) {
-                CountryCurrencyCatalog.formatDateForUser(card.paymentDueDate, profile.dateFormatPreference, profile.countryCode)
-            } else "Day ${card.paymentDueDay}"
-            val displayCardTitle = formatBillCardTitle(card.bankName, card.cardName)
-
-            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                val twoColLayout = maxWidth < 420.dp
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .livelyTintedGlassSurface(
-                            palette = cardPalette,
-                            shape = RoundedCornerShape(22.dp),
-                            borderWidth = 1.2.dp,
-                            tier = GlassMaterialTier.FROSTED_GLASS
-                        )
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+            // 4. Filter Chips (non-clipped, horizontally scrollable, with live counts)
+            item {
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(end = 4.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = displayCardTitle,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = cardPalette.ink,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = "•••• ${card.lastFourDigits} • Due $formattedDue (${card.currency})",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cardPalette.subtleInk,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        StatusPill(
-                            label = card.paymentStatus.replace("_", " "),
-                            color = paymentStatusColor(card.paymentStatus),
-                            modifier = Modifier.testTag("bill_status_badge_${card.id}")
+                    items(statusFilters, key = { it }) { status ->
+                        CardWiseFilterPill(
+                            label = billFilterLabel(status, filterCounts[status] ?: 0),
+                            selected = statusFilter == status,
+                            onClick = { statusFilter = status },
+                            compact = false
                         )
                     }
+                }
+            }
 
-                    if (twoColLayout) {
+            // 5. Card Bill Items (or clean empty state when filter has zero matches)
+            if (filteredSnapshots.isEmpty()) {
+                item {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .livelyCardSurface(shape = RoundedCornerShape(20.dp))
+                            .padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = if (cards.isEmpty()) {
+                                "No credit cards added yet."
+                            } else {
+                                "No cards match \"${statusFilter.replace("_", " ").lowercase(Locale.US).replaceFirstChar { it.uppercase(Locale.US) }}\"."
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            textAlign = TextAlign.Center
+                        )
+                        if (statusFilter != "ALL" && cards.isNotEmpty()) {
+                            TextButton(
+                                onClick = { statusFilter = "ALL" },
+                                modifier = Modifier.minimumInteractiveComponentSize()
+                            ) {
+                                Text("Show All Cards")
+                            }
+                        }
+                    }
+                }
+            }
+
+            items(filteredSnapshots, key = { it.card.id }) { snapshot ->
+                val card = snapshot.card
+                val cardPalette = when (snapshot.derivedStatus) {
+                    "PAID" -> style.totalLimitWidget
+                    "OVERDUE" -> style.rewardsWidget
+                    "DUE_SOON" -> style.upcomingPaymentsWidget
+                    "PARTIALLY_PAID" -> style.annualFeesWidget
+                    else -> style.spendingWidget
+                }
+                val formattedDue = if (card.paymentDueDate.isNotBlank()) {
+                    CountryCurrencyCatalog.formatDateForUser(card.paymentDueDate, profile.dateFormatPreference, profile.countryCode)
+                } else "Day ${card.paymentDueDay}"
+                val dueTimingHint = when {
+                    snapshot.derivedStatus == "PAID" -> "Cleared"
+                    snapshot.daysToDue == null -> "Due $formattedDue"
+                    snapshot.daysToDue < 0L -> "${-snapshot.daysToDue}d overdue"
+                    snapshot.daysToDue == 0L -> "Due today"
+                    else -> "In ${snapshot.daysToDue}d"
+                }
+                val displayCardTitle = formatBillCardTitle(card.bankName, card.cardName)
+                val lastPaidText = if (snapshot.lastPaymentAmount > 0.0) {
+                    val statusTag = paymentStatusShortSuffix(snapshot.lastPaymentStatus)
+                    if (statusTag.isNotBlank()) {
+                        "${CardWiseEngine.formatMoney(snapshot.lastPaymentAmount, card.currency)} • $statusTag"
+                    } else {
+                        CardWiseEngine.formatMoney(snapshot.lastPaymentAmount, card.currency)
+                    }
+                } else "—"
+
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    val compactLayout = maxWidth < 460.dp
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .livelyTintedGlassSurface(
+                                palette = cardPalette,
+                                shape = RoundedCornerShape(22.dp),
+                                borderWidth = 1.2.dp,
+                                tier = GlassMaterialTier.FROSTED_GLASS
+                            )
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = displayCardTitle,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = cardPalette.ink,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "•••• ${card.lastFourDigits} • $dueTimingHint (${card.currency})",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (snapshot.derivedStatus == "OVERDUE") CrimsonError else cardPalette.subtleInk,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            StatusPill(
+                                label = snapshot.derivedStatus.replace("_", " "),
+                                color = paymentStatusColor(snapshot.derivedStatus),
+                                modifier = Modifier.testTag("bill_status_badge_${card.id}")
+                            )
+                        }
+
+                        // Distinct statement vs remaining vs current balance + min due + last paid + due date
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
@@ -763,23 +1092,22 @@ fun BillsScreen(
                             ) {
                                 BillMetricGlassCell(
                                     label = "Statement Bal",
-                                    value = CardWiseEngine.formatMoney(card.statementBalance, card.currency),
+                                    value = CardWiseEngine.formatMoney(snapshot.statementBalance, card.currency),
+                                    ink = cardPalette.ink,
+                                    subtleInk = cardPalette.subtleInk,
+                                    tint = cardPalette.innerSurface,
+                                    accent = cardPalette.accent,
+                                    valueModifier = Modifier.testTag("bill_statement_bal_${card.id}"),
+                                    modifier = Modifier.weight(1f).fillMaxHeight()
+                                )
+                                BillMetricGlassCell(
+                                    label = "Remaining Bal",
+                                    value = CardWiseEngine.formatMoney(snapshot.remainingStatementBalance, card.currency),
                                     ink = cardPalette.ink,
                                     subtleInk = cardPalette.subtleInk,
                                     tint = cardPalette.innerSurface,
                                     accent = cardPalette.accent,
                                     emphasized = true,
-                                    valueModifier = Modifier.testTag("bill_statement_bal_${card.id}"),
-                                    modifier = Modifier.weight(1f).fillMaxHeight()
-                                )
-                                BillMetricGlassCell(
-                                    label = "Min Due",
-                                    value = CardWiseEngine.formatMoney(card.minimumPaymentDue, card.currency),
-                                    ink = cardPalette.ink,
-                                    subtleInk = cardPalette.subtleInk,
-                                    tint = cardPalette.innerSurface,
-                                    accent = cardPalette.accent,
-                                    valueModifier = Modifier.testTag("bill_min_due_${card.id}"),
                                     modifier = Modifier.weight(1f).fillMaxHeight()
                                 )
                             }
@@ -788,8 +1116,18 @@ fun BillsScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 BillMetricGlassCell(
+                                    label = "Min Due",
+                                    value = CardWiseEngine.formatMoney(snapshot.minimumDueRemaining, card.currency),
+                                    ink = cardPalette.ink,
+                                    subtleInk = cardPalette.subtleInk,
+                                    tint = cardPalette.innerSurface,
+                                    accent = cardPalette.accent,
+                                    valueModifier = Modifier.testTag("bill_min_due_${card.id}"),
+                                    modifier = Modifier.weight(1f).fillMaxHeight()
+                                )
+                                BillMetricGlassCell(
                                     label = "Last Paid",
-                                    value = if (card.lastPaymentAmount > 0) CardWiseEngine.formatMoney(card.lastPaymentAmount, card.currency) else "—",
+                                    value = lastPaidText,
                                     ink = cardPalette.ink,
                                     subtleInk = cardPalette.subtleInk,
                                     tint = cardPalette.innerSurface,
@@ -797,6 +1135,11 @@ fun BillsScreen(
                                     valueModifier = Modifier.testTag("bill_last_paid_${card.id}"),
                                     modifier = Modifier.weight(1f).fillMaxHeight()
                                 )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
                                 BillMetricGlassCell(
                                     label = "Due Date",
                                     value = formattedDue,
@@ -806,118 +1149,303 @@ fun BillsScreen(
                                     accent = cardPalette.accent,
                                     modifier = Modifier.weight(1f).fillMaxHeight()
                                 )
+                                BillMetricGlassCell(
+                                    label = "Current Bal",
+                                    value = CardWiseEngine.formatMoney(snapshot.currentBalance, card.currency),
+                                    ink = cardPalette.ink,
+                                    subtleInk = cardPalette.subtleInk,
+                                    tint = cardPalette.innerSurface,
+                                    accent = cardPalette.accent,
+                                    modifier = Modifier.weight(1f).fillMaxHeight()
+                                )
                             }
                         }
-                        GlassRecordPaymentButton(
-                            accent = cardPalette.accent,
-                            secondaryAccent = cardPalette.secondaryAccent,
-                            onClick = { paymentDialogCard = card },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("record_payment_${card.id}")
-                        )
-                    } else {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            BillMetricGlassCell(
-                                label = "Statement Bal",
-                                value = CardWiseEngine.formatMoney(card.statementBalance, card.currency),
-                                ink = cardPalette.ink,
-                                subtleInk = cardPalette.subtleInk,
-                                tint = cardPalette.innerSurface,
-                                accent = cardPalette.accent,
-                                emphasized = true,
-                                valueModifier = Modifier.testTag("bill_statement_bal_${card.id}"),
-                                modifier = Modifier.weight(1f).fillMaxHeight()
-                            )
-                            BillMetricGlassCell(
-                                label = "Min Due",
-                                value = CardWiseEngine.formatMoney(card.minimumPaymentDue, card.currency),
-                                ink = cardPalette.ink,
-                                subtleInk = cardPalette.subtleInk,
-                                tint = cardPalette.innerSurface,
-                                accent = cardPalette.accent,
-                                valueModifier = Modifier.testTag("bill_min_due_${card.id}"),
-                                modifier = Modifier.weight(1f).fillMaxHeight()
-                            )
-                            BillMetricGlassCell(
-                                label = "Last Paid",
-                                value = if (card.lastPaymentAmount > 0) CardWiseEngine.formatMoney(card.lastPaymentAmount, card.currency) else "—",
-                                ink = cardPalette.ink,
-                                subtleInk = cardPalette.subtleInk,
-                                tint = cardPalette.innerSurface,
-                                accent = cardPalette.accent,
-                                valueModifier = Modifier.testTag("bill_last_paid_${card.id}"),
-                                modifier = Modifier.weight(1f).fillMaxHeight()
+
+                        if (snapshot.pendingPaymentsTotal > 0.01 || snapshot.creditsAndRefundsTotal > 0.01) {
+                            val parts = buildList {
+                                if (snapshot.pendingPaymentsTotal > 0.01) {
+                                    add("Pending/recorded: ${CardWiseEngine.formatMoney(snapshot.pendingPaymentsTotal, card.currency)}")
+                                }
+                                if (snapshot.creditsAndRefundsTotal > 0.01) {
+                                    add("Credits/refunds (30d): ${CardWiseEngine.formatMoney(snapshot.creditsAndRefundsTotal, card.currency)}")
+                                }
+                            }
+                            Text(
+                                text = parts.joinToString(" • "),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cardPalette.subtleInk,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(cardPalette.innerSurface.copy(alpha = 0.65f))
+                                    .padding(horizontal = 10.dp, vertical = 6.dp)
                             )
                         }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End
-                        ) {
+
+                        if (compactLayout) {
                             GlassRecordPaymentButton(
                                 accent = cardPalette.accent,
                                 secondaryAccent = cardPalette.secondaryAccent,
-                                onClick = { paymentDialogCard = card },
-                                modifier = Modifier.testTag("record_payment_${card.id}")
+                                onClick = { paymentDialogSnapshot = snapshot },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("record_payment_${card.id}")
                             )
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End
+                            ) {
+                                GlassRecordPaymentButton(
+                                    accent = cardPalette.accent,
+                                    secondaryAccent = cardPalette.secondaryAccent,
+                                    onClick = { paymentDialogSnapshot = snapshot },
+                                    modifier = Modifier.testTag("record_payment_${card.id}")
+                                )
+                            }
                         }
                     }
                 }
             }
+
+            // 6. Payment History Section (accurate count, method, status badge, edit/delete, audit trail)
+            item {
+                val historyTitle = if (statusFilter == "ALL") {
+                    "Payment History (${portfolio.payments.size})"
+                } else {
+                    "Payment History (${matchingPayments.size} of ${portfolio.payments.size})"
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = historyTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                        onClick = { showAuditDialog = true },
+                        modifier = Modifier.minimumInteractiveComponentSize().testTag("open_payment_audit_button")
+                    ) {
+                        Icon(Icons.Default.History, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Audit Log")
+                    }
+                }
+            }
+
+            if (matchingPayments.isEmpty()) {
+                item {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .livelyCardSurface(shape = RoundedCornerShape(18.dp))
+                            .padding(18.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "No payments recorded yet",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "Tap Record Payment on any card above to log a manual entry.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+            }
+
+            items(displayedPayments, key = { it.id }) { pay ->
+                val meta = remember(pay.confirmationRef) { PaymentMetadataCodec.decode(pay.confirmationRef) }
+                val isReversed = meta.status == PaymentStatuses.REVERSED
+                val badgeColor = paymentStatusBadgeColor(meta.status)
+                val formattedPayDate = remember(pay.paymentDate, profile.dateFormatPreference, profile.countryCode) {
+                    CountryCurrencyCatalog.formatDateForUser(pay.paymentDate, profile.dateFormatPreference, profile.countryCode)
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .livelyCardSurface(shape = RoundedCornerShape(18.dp))
+                        .padding(start = 12.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(
+                            text = formatBillCardTitle(pay.bankName, pay.cardName),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = buildString {
+                                append(formattedPayDate)
+                                append(" • ")
+                                append(PaymentMethods.displayLabel(meta.method))
+                                if (meta.reference.isNotBlank()) {
+                                    append(" • ")
+                                    append(meta.reference)
+                                }
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            StatusPill(
+                                label = PaymentStatuses.displayLabel(meta.status).uppercase(Locale.US),
+                                color = badgeColor
+                            )
+                            Text(
+                                text = pay.paymentType.lowercase(Locale.US).replaceFirstChar { it.uppercase(Locale.US) },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(
+                            text = CardWiseEngine.formatMoney(pay.amount, pay.currency),
+                            style = MaterialTheme.typography.titleSmall.asFinancialAmount().copy(
+                                textDecoration = if (isReversed) TextDecoration.LineThrough else TextDecoration.None
+                            ),
+                            color = if (isReversed) MaterialTheme.colorScheme.onSurfaceVariant else EmeraldPrimary
+                        )
+                    }
+                    IconButton(
+                        onClick = { editingPayment = pay },
+                        modifier = Modifier.minimumInteractiveComponentSize().testTag("edit_payment_${pay.id}")
+                    ) {
+                        Icon(
+                            Icons.Default.Edit,
+                            contentDescription = "Edit payment",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+
+            if (matchingPayments.size > 5) {
+                item {
+                    OutlinedButton(
+                        onClick = { showAllPayments = !showAllPayments },
+                        modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize()
+                    ) {
+                        Text(
+                            if (showAllPayments) "Show Fewer Payments"
+                            else "View All ${matchingPayments.size} Payment Records"
+                        )
+                    }
+                }
+            }
+
+            item { Spacer(Modifier.height(24.dp)) }
         }
 
-        // Payment History Section
-        item {
-            SectionHeader(
-                title = "Payment History (${portfolio.payments.size})",
-                actionLabel = "Reminders",
-                onActionClick = onOpenNotifications
+        paymentDialogSnapshot?.let { snap ->
+            RecordBillPaymentDialog(
+                snapshot = snap,
+                existingPayments = portfolio.payments,
+                onDismiss = { paymentDialogSnapshot = null },
+                onConfirmSave = { card, amt, type, ref, date, method, notes, status ->
+                    if (onRecordBillPayment != null) {
+                        onRecordBillPayment(card, amt, type, ref, date, method, notes, status)
+                    } else {
+                        onRecordPayment(card, amt, type, ref)
+                    }
+                    paymentDialogSnapshot = null
+                    prefsRefreshTick++
+                }
             )
         }
-        items(recentPayments, key = { it.id }) { pay ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .livelyCardSurface(shape = RoundedCornerShape(18.dp))
-                    .padding(12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = formatBillCardTitle(pay.bankName, pay.cardName),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        "${pay.paymentDate} • ${pay.paymentType} • Ref: ${pay.confirmationRef.ifBlank { "Manual" }}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Text(
-                    CardWiseEngine.formatMoney(pay.amount, pay.currency),
-                    style = MaterialTheme.typography.titleSmall.asFinancialAmount(),
-                    color = EmeraldPrimary
-                )
-            }
-        }
-        item { Spacer(Modifier.height(24.dp)) }
-    }
 
-    paymentDialogCard?.let { card ->
-        RecordPaymentDialog(
-            card = card,
-            onDismiss = { paymentDialogCard = null },
-            onConfirm = { amount, type, ref ->
-                onRecordPayment(card, amount, type, ref)
-                paymentDialogCard = null
+        editingPayment?.let { payment ->
+            EditPaymentDialog(
+                payment = payment,
+                onDismiss = { editingPayment = null },
+                onSave = { newStatus, newType, newMethod, newRef, newNotes ->
+                    onUpdatePaymentRecord(payment, newStatus, newType, newMethod, newRef, newNotes)
+                    editingPayment = null
+                    prefsRefreshTick++
+                },
+                onDelete = {
+                    onDeletePaymentRecord(payment)
+                    editingPayment = null
+                    prefsRefreshTick++
+                }
+            )
+        }
+
+        if (showAuditDialog) {
+            val auditEntries = remember(prefsRefreshTick) {
+                PaymentPreferencesAndAuditStore.loadAuditTrail(context)
             }
-        )
+            PaymentAuditTrailDialog(
+                entries = auditEntries,
+                onDismiss = { showAuditDialog = false }
+            )
+        }
+
+        if (showReminderSettingsDialog) {
+            ReminderSettingsDialog(
+                cards = cards,
+                initialHour = reminderHour,
+                initialMinute = reminderMinute,
+                initialDisabledCardIds = disabledReminderCardIds,
+                initialCustomAlertDates = customAlertDates,
+                onDismiss = { showReminderSettingsDialog = false },
+                onApply = { hour, minute, newDisabledIds, newCustomAlertDates ->
+                    PaymentPreferencesAndAuditStore.setReminderTime(context, hour, minute)
+                    PaymentPreferencesAndAuditStore.setAllCustomAlertDates(context, newCustomAlertDates)
+                    cards.forEach { card ->
+                        PaymentPreferencesAndAuditStore.setCardReminderEnabled(
+                            context = context,
+                            cardId = card.id,
+                            enabled = card.id !in newDisabledIds
+                        )
+                    }
+                    prefsRefreshTick++
+                    onResyncPaymentAlerts()
+                    showReminderSettingsDialog = false
+                }
+            )
+        }
     }
+}
+
+@Composable
+private fun CalendarLegendDot(color: Color, label: String, ink: Color) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(6.dp)
+                .clip(CircleShape)
+                .background(color)
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = ink,
+            maxLines = 1
+        )
     }
 }
 
@@ -1011,87 +1539,6 @@ private fun GlassRecordPaymentButton(
             softWrap = false
         )
     }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun RecordPaymentDialog(
-    card: CreditCard,
-    onDismiss: () -> Unit,
-    onConfirm: (Double, String, String) -> Unit
-) {
-    var paymentType by remember { mutableStateOf("FULL") }
-    var amountStr by remember { mutableStateOf(card.statementBalance.toString()) }
-    var refStr by remember { mutableStateOf("") }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-        modifier = Modifier.padding(horizontal = 24.dp),
-        title = { Text("Record Payment: ${card.cardName}") },
-        text = {
-            AnimatedModalBody {
-                Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(
-                        "Log a payment you completed through your bank. This updates balances and stops payment reminders.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        listOf("FULL", "MINIMUM", "PARTIAL").forEach { type ->
-                            FilterChip(
-                                selected = paymentType == type,
-                                onClick = {
-                                    paymentType = type
-                                    amountStr = when (type) {
-                                        "FULL" -> card.statementBalance.toString()
-                                        "MINIMUM" -> card.minimumPaymentDue.toString()
-                                        else -> (card.statementBalance / 2.0).toString()
-                                    }
-                                },
-                                label = { Text(type) }
-                            )
-                        }
-                    }
-                    OutlinedTextField(
-                        value = amountStr,
-                        onValueChange = { amountStr = it },
-                        label = { Text("Amount (${card.currency})") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth().testTag("payment_amount_input")
-                    )
-                    OutlinedTextField(
-                        value = refStr,
-                        onValueChange = { refStr = it },
-                        label = { Text("Confirmation Ref (optional)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    val amt = amountStr.toDoubleOrNull() ?: 0.0
-                    if (amt > 0.0) onConfirm(amt, paymentType, refStr.trim())
-                },
-                modifier = Modifier.testTag("confirm_payment_button")
-            ) {
-                Text("Save Payment")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
-        }
-    )
 }
 
 @Composable

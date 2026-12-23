@@ -90,6 +90,7 @@ import com.example.ui.theme.MonoFontFamily
 import com.example.ui.theme.StatusPaid
 import com.example.ui.theme.asFinancialAmount
 import com.example.ui.theme.livelyCardSurface
+import com.example.ui.theme.livelyInnerGlassSurface
 import com.example.ui.theme.pressableGlassScale
 import com.example.ui.theme.rememberPrefersReducedMotion
 import kotlin.math.roundToInt
@@ -214,9 +215,15 @@ internal fun CompactCardOverviewHeader(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                val compactDue = if (card.paymentDueDate.isNotBlank()) {
+                    runCatching {
+                        java.time.LocalDate.parse(card.paymentDueDate)
+                            .format(java.time.format.DateTimeFormatter.ofPattern("MMM d"))
+                    }.getOrDefault(card.paymentDueDate)
+                } else ""
                 Text(
                     text = "${card.network} •••• ${card.lastFourDigits}" +
-                        if (card.paymentDueDate.isNotBlank()) "  •  Due ${card.paymentDueDate}" else "",
+                        if (compactDue.isNotBlank()) " • Due $compactDue" else "",
                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFontFamily),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -544,8 +551,10 @@ internal fun CardOverviewRecentActivity(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.50f))
+                        .livelyInnerGlassSurface(
+                            shape = RoundedCornerShape(12.dp),
+                            accentColor = if (isCredit) EmeraldPrimary else MaterialTheme.colorScheme.primary
+                        )
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
@@ -607,17 +616,18 @@ internal fun CardModuleMetricCell(
 ) {
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.56f))
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(14.dp))
-            .padding(11.dp),
+            .livelyInnerGlassSurface(
+                shape = RoundedCornerShape(14.dp),
+                accentColor = accentColor
+            )
+            .padding(horizontal = 11.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
         Spacer(Modifier.height(4.dp))

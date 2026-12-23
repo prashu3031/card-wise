@@ -64,9 +64,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -91,6 +94,7 @@ import com.example.ui.theme.GlassWidgetPalette
 import com.example.ui.theme.LocalCardWiseVisualStyle
 import com.example.ui.theme.asFinancialAmount
 import com.example.ui.theme.livelyCardSurface
+import com.example.ui.theme.livelyInnerGlassSurface
 import com.example.ui.theme.livelyTintedGlassSurface
 import com.example.ui.theme.rememberPrefersReducedMotion
 import com.example.viewmodel.CardWiseUiState
@@ -820,14 +824,20 @@ fun ExpenseUploadsTab(
     ) {
         item {
             val uploadPalette = style.spendingWidget
+            val btnShape = RoundedCornerShape(14.dp)
+            val btnGradient = if (style.isDark) {
+                Brush.linearGradient(listOf(Color(0xFF3B82F6), Color(0xFF0284C7)))
+            } else {
+                Brush.linearGradient(listOf(Color(0xFF2563EB), Color(0xFF0EA5E9)))
+            }
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .livelyTintedGlassSurface(
                         palette = uploadPalette,
-                        shape = RoundedCornerShape(24.dp)
+                        shape = RoundedCornerShape(22.dp)
                     )
-                    .padding(18.dp),
+                    .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Row(
@@ -836,59 +846,130 @@ fun ExpenseUploadsTab(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(48.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(uploadPalette.innerSurface),
+                            .size(44.dp)
+                            .livelyInnerGlassSurface(
+                                shape = RoundedCornerShape(14.dp),
+                                tintColor = uploadPalette.innerSurface,
+                                accentColor = uploadPalette.accent,
+                                tier = GlassMaterialTier.CLEAR_GLASS
+                            ),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Default.UploadFile,
                             contentDescription = "Upload statement",
                             tint = uploadPalette.accent,
-                            modifier = Modifier.size(24.dp)
+                            modifier = Modifier.size(22.dp)
                         )
                     }
-                    Column(modifier = Modifier.weight(1f)) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = "Upload Credit Card Statement",
+                            text = "Upload Statement",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            color = uploadPalette.ink
+                            color = uploadPalette.ink,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "Supports PDF, scanned OCR, CSV, Excel (.xlsx), and OFX/QFX worldwide (Chase, Amex, Capital One, HDFC, ICICI, SBI, Barclaycard, HSBC, Revolut, N26, DBS, SMBC & more).",
+                            text = "Auto-extract transactions & detect duplicates.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = uploadPalette.subtleInk
+                            color = uploadPalette.subtleInk,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
 
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("PDF + Scanned OCR", "CSV", "Excel (.xlsx)", "OFX / QFX").forEach { fmt ->
-                        Surface(shape = RoundedCornerShape(10.dp), color = uploadPalette.innerSurface) {
+                // Single uniform row of supported formats
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf("PDF", "CSV", "XLSX", "OFX").forEach { fmt ->
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(30.dp)
+                                .livelyInnerGlassSurface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    tintColor = uploadPalette.innerSurface,
+                                    accentColor = uploadPalette.accent,
+                                    tier = GlassMaterialTier.CLEAR_GLASS
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
                             Text(
                                 text = fmt,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = uploadPalette.ink,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                maxLines = 1
                             )
                         }
                     }
                 }
 
-                Button(
-                    onClick = onPickStatement,
-                    enabled = !uiState.isExtractingStatement,
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize().testTag("expense_upload_statement_btn")
+                // Uniform Liquid Glass primary action button
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .minimumInteractiveComponentSize()
+                        .height(46.dp)
+                        .shadow(
+                            elevation = 5.dp,
+                            shape = btnShape,
+                            ambientColor = Color(0xFF2563EB).copy(alpha = 0.24f),
+                            spotColor = Color(0xFF0EA5E9).copy(alpha = 0.34f)
+                        )
+                        .clip(btnShape)
+                        .background(if (uiState.isExtractingStatement) Brush.linearGradient(listOf(Color(0xFF64748B), Color(0xFF64748B))) else btnGradient)
+                        .border(
+                            width = 1.dp,
+                            brush = Brush.verticalGradient(
+                                listOf(
+                                    Color.White.copy(alpha = if (style.isDark) 0.42f else 0.66f),
+                                    Color.White.copy(alpha = 0.16f)
+                                )
+                            ),
+                            shape = btnShape
+                        )
+                        .clickable(enabled = !uiState.isExtractingStatement, onClick = onPickStatement)
+                        .testTag("expense_upload_statement_btn"),
+                    contentAlignment = Alignment.Center
                 ) {
-                    if (uiState.isExtractingStatement) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Extracting & Categorizing Statement...")
-                    } else {
-                        Text("Select Statement File (PDF / CSV / XLSX / OFX)", fontWeight = FontWeight.Bold)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (uiState.isExtractingStatement) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = Color.White
+                            )
+                            Text(
+                                text = "Analyzing Statement...",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White,
+                                maxLines = 1
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.UploadFile,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Select Statement File",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White,
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
             }
@@ -929,15 +1010,20 @@ fun ExpenseUploadsTab(
                     modifier = Modifier
                         .fillMaxWidth()
                         .livelyCardSurface(shape = RoundedCornerShape(20.dp))
-                        .padding(20.dp),
+                        .padding(horizontal = 20.dp, vertical = 18.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Text("No statement uploads yet", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     Text(
-                        "Upload your first PDF, CSV, Excel, or OFX statement above. CardWise automatically detects duplicate files, identifies payments separately from purchases, and lets you review every transaction before saving.",
+                        "No uploads yet",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        "Import a file above to review transactions before saving.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
                     )
                 }
             }

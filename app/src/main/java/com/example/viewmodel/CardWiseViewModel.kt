@@ -9,6 +9,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.ai.CardWebMetadata
 import com.example.ai.CardWebMetadataService
 import com.example.ai.CardWiseAiService
+import com.example.data.CardArtworkImageProcessor
 import com.example.data.CardCustomConfig
 import com.example.data.CardCustomizationStore
 import com.example.data.CardWisePortfolioData
@@ -18,6 +19,8 @@ import com.example.data.ExpenseReportExporter
 import com.example.data.ForeignExchangeService
 import com.example.data.StatementFileParser
 import com.example.data.ThemePreferences
+import com.example.domain.CardArtworkCropConfig
+import com.example.domain.CardArtworkMode
 import com.example.domain.CardProductCatalog
 import com.example.domain.CardWiseEngine
 import com.example.domain.CountryCurrencyCatalog
@@ -938,19 +941,61 @@ class CardWiseViewModel(
         }
     }
 
-    fun setCardCustomBackground(card: CreditCard, uri: Uri) {
+    fun saveCardCustomArtwork(
+        card: CreditCard,
+        uri: Uri,
+        cropConfig: CardArtworkCropConfig,
+        tempCaptureFile: java.io.File? = null,
+        onComplete: (Boolean) -> Unit = {}
+    ) {
         val ownerId = if (_isDemoMode.value) "demo" else currentUserId
         viewModelScope.launch {
-            val savedFile = withContext(Dispatchers.IO) {
-                customizationStore.copyPickedBackgroundImage(ownerId, card.id, uri)
+            val result = withContext(Dispatchers.IO) {
+                try {
+                    customizationStore.saveProcessedCustomArtwork(ownerId, card.id, uri, cropConfig)
+                } finally {
+                    CardArtworkImageProcessor.cleanupTempCapture(tempCaptureFile)
+                }
             }
-            if (savedFile != null) {
+            result.onSuccess { processed ->
                 _customStoreTick.update { it + 1 }
-                showSnackbar("Applied custom background for ${card.cardName}")
-            } else {
-                showSnackbar("Could not load selected image")
+                showSnackbar(
+                    "Saved custom artwork for ${card.cardName} (${CardArtworkImageProcessor.formatFileSizeKb(processed.fullByteSize)})"
+                )
+                onComplete(true)
+            }.onFailure { err ->
+                showSnackbar(err.localizedMessage ?: "Could not save selected card image")
+                onComplete(false)
             }
         }
+    }
+
+    fun setCardArtworkMode(card: CreditCard, mode: CardArtworkMode) {
+        val ownerId = if (_isDemoMode.value) "demo" else currentUserId
+        customizationStore.setArtworkMode(ownerId, card.id, mode)
+        _customStoreTick.update { it + 1 }
+        val label = if (mode == CardArtworkMode.CUSTOM) "My Custom Design" else "Official Card Design"
+        showSnackbar("Switched ${card.cardName} to $label")
+    }
+
+    fun setCardArtworkVariant(card: CreditCard, variantId: String) {
+        val ownerId = if (_isDemoMode.value) "demo" else currentUserId
+        customizationStore.setArtworkVariant(ownerId, card.id, variantId)
+        _customStoreTick.update { it + 1 }
+        if (_isDemoMode.value) {
+            _demoData.update { d ->
+                d.copy(cards = d.cards.map { if (it.id == card.id) it.copy(artworkVariantId = variantId) else it })
+            }
+        } else {
+            viewModelScope.launch {
+                repository.saveCard(card.copy(artworkVariantId = variantId), isEdit = true)
+            }
+        }
+        showSnackbar("Updated card design variant for ${card.cardName}")
+    }
+
+    fun setCardCustomBackground(card: CreditCard, uri: Uri) {
+        saveCardCustomArtwork(card, uri, CardArtworkCropConfig())
     }
 
     fun clearCardCustomBackground(card: CreditCard) {
@@ -962,7 +1007,7 @@ class CardWiseViewModel(
                 repository.updateCardWebMetadata(card.id, null, "", null)
             }
         }
-        showSnackbar("Restored official artwork for ${card.cardName}")
+        showSnackbar("Permanently deleted custom photo & restored official design")
     }
 
     fun openTransactionsForCard(cardId: String) {
@@ -978,16 +1023,35 @@ class CardWiseViewModel(
 
     // --- Bills & Payments ---
 
-    fun recordPayment(card: CreditCard, amount: Double, paymentType: String, confirmationRef: String) {
+    fun recordPayment(
+        card: CreditCard,
+        amount: Double,
+        paymentType: String,
+        confirmationRef: String,
+        paymentDate: String = CardWiseEngine.todayIso(),
+        paymentMethod: String = "ACH",
+        notes: String = "",
+        paymentStatus: String = com.example.domain.PaymentStatuses.RECORDED
+    ) {
         if (amount <= 0.0) {
             _errorMessage.value = "Payment amount must be greater than zero."
             return
         }
-        val today = CardWiseEngine.todayIso()
-        val newCurrent = (card.currentBalance - amount).coerceAtLeast(0.0)
-        val newStatement = (card.statementBalance - amount).coerceAtLeast(0.0)
+        val effectiveDate = paymentDate.trim().takeIf { it.matches(Regex("^\\d{4}-\\d{2}-\\d{2}$")) }
+            ?: CardWiseEngine.todayIso()
+        val normalizedStatus = com.example.domain.PaymentStatuses.normalize(paymentStatus)
+        val encodedRef = com.example.domain.PaymentMetadataCodec.encode(
+            status = normalizedStatus,
+            method = paymentMethod.ifBlank { "Manual" },
+            reference = confirmationRef.ifBlank { "MANUAL-${effectiveDate.replace("-", "")}" },
+            notes = notes
+        )
+        val applyToBalances = normalizedStatus == com.example.domain.PaymentStatuses.POSTED
+        val newCurrent = if (applyToBalances) (card.currentBalance - amount).coerceAtLeast(0.0) else card.currentBalance
+        val newStatement = if (applyToBalances) (card.statementBalance - amount).coerceAtLeast(0.0) else card.statementBalance
         val newStatus = when {
-            newStatement <= 0.01 || paymentType == "FULL" -> "PAID"
+            !applyToBalances -> if (card.paymentStatus == "PAID") "PAID" else "PENDING"
+            newStatement <= 0.01 -> "PAID"
             else -> "PARTIALLY_PAID"
         }
         val updatedCard = card.copy(
@@ -995,7 +1059,7 @@ class CardWiseViewModel(
             statementBalance = newStatement,
             paymentStatus = newStatus,
             lastPaymentAmount = amount,
-            lastPaymentDate = today
+            lastPaymentDate = effectiveDate
         )
         val record = PaymentRecord(
             id = "pay_${UUID.randomUUID().toString().take(8)}",
@@ -1005,17 +1069,17 @@ class CardWiseViewModel(
             bankName = card.bankName,
             amount = amount,
             currency = card.currency,
-            paymentDate = today,
-            paymentType = paymentType,
-            confirmationRef = confirmationRef.ifBlank { "MANUAL-${today.replace("-", "")}" }
+            paymentDate = effectiveDate,
+            paymentType = if (paymentType in listOf("FULL", "MINIMUM", "PARTIAL", "CUSTOM")) paymentType else "CUSTOM",
+            confirmationRef = encodedRef
         )
+        val auditDetail = "${CardWiseEngine.formatMoney(amount, card.currency)} (${com.example.domain.PaymentStatuses.displayLabel(normalizedStatus)}) via ${com.example.domain.PaymentMethods.displayLabel(paymentMethod)}"
 
         if (_isDemoMode.value) {
             _demoData.update { data ->
                 data.copy(
                     cards = data.cards.map { if (it.id == card.id) updatedCard else it },
                     payments = listOf(record) + data.payments,
-                    // Stop payment reminders for this card once paid
                     reminders = data.reminders.map { rem ->
                         if (rem.cardId == card.id && rem.reminderType == "PAYMENT_DUE" && newStatus == "PAID") {
                             rem.copy(resolved = true, read = true)
@@ -1023,21 +1087,167 @@ class CardWiseViewModel(
                     }
                 )
             }
-            showSnackbar("Recorded ${CardWiseEngine.formatMoney(amount, card.currency)} payment for ${card.cardName}")
+            appContext?.let { ctx ->
+                com.example.domain.PaymentPreferencesAndAuditStore.appendAudit(ctx, record.id, card.cardName, "RECORDED", auditDetail)
+            }
+            resyncDevicePaymentAlarms()
+            showSnackbar("Recorded ${CardWiseEngine.formatMoney(amount, card.currency)} payment (${com.example.domain.PaymentStatuses.displayLabel(normalizedStatus)}) for ${card.cardName}")
             return
         }
         viewModelScope.launch {
             repository.recordPayment(record, updatedCard)
                 .onSuccess {
-                    // Auto-resolve pending payment reminders for this card
                     if (newStatus == "PAID") {
                         uiState.value.portfolio.reminders
                             .filter { it.cardId == card.id && it.reminderType == "PAYMENT_DUE" && !it.resolved }
                             .forEach { rem -> repository.updateReminderState(rem.id, true, "", true) }
                     }
-                    showSnackbar("Payment recorded for ${card.cardName}")
+                    appContext?.let { ctx ->
+                        com.example.domain.PaymentPreferencesAndAuditStore.appendAudit(ctx, record.id, card.cardName, "RECORDED", auditDetail)
+                    }
+                    resyncDevicePaymentAlarms()
+                    showSnackbar("Payment recorded (${com.example.domain.PaymentStatuses.displayLabel(normalizedStatus)}) for ${card.cardName}")
                 }
                 .onFailure { _errorMessage.value = it.localizedMessage ?: "Failed to record payment" }
+        }
+    }
+
+    fun updatePaymentRecord(
+        existingPayment: PaymentRecord,
+        newStatus: String,
+        newPaymentType: String,
+        newMethod: String,
+        newReference: String,
+        newNotes: String
+    ) {
+        val oldMeta = com.example.domain.PaymentMetadataCodec.decode(existingPayment.confirmationRef)
+        val cleanStatus = com.example.domain.PaymentStatuses.normalize(newStatus)
+        val encodedRef = com.example.domain.PaymentMetadataCodec.encode(
+            status = cleanStatus,
+            method = newMethod,
+            reference = newReference,
+            notes = newNotes
+        )
+        val wasPosted = oldMeta.status == com.example.domain.PaymentStatuses.POSTED
+        val isNowPosted = cleanStatus == com.example.domain.PaymentStatuses.POSTED
+        val card = uiState.value.portfolio.cards.firstOrNull { it.id == existingPayment.cardId }
+        val updatedCard = if (card != null && wasPosted != isNowPosted) {
+            val delta = if (isNowPosted) -existingPayment.amount else existingPayment.amount
+            val nextStmt = (card.statementBalance + delta).coerceAtLeast(0.0)
+            val nextCurr = (card.currentBalance + delta).coerceAtLeast(0.0)
+            val nextCardStatus = when {
+                nextStmt <= 0.01 -> "PAID"
+                cleanStatus == com.example.domain.PaymentStatuses.REVERSED -> "PENDING"
+                cleanStatus == com.example.domain.PaymentStatuses.POSTED -> "PARTIALLY_PAID"
+                else -> if (card.paymentStatus == "PAID") "PENDING" else card.paymentStatus
+            }
+            card.copy(
+                currentBalance = nextCurr,
+                statementBalance = nextStmt,
+                paymentStatus = nextCardStatus
+            )
+        } else null
+
+        val actionLabel = when {
+            cleanStatus == com.example.domain.PaymentStatuses.REVERSED -> "REVERSED"
+            oldMeta.status != cleanStatus -> "STATUS_CHANGED"
+            else -> "EDITED"
+        }
+        val auditDetail = "${CardWiseEngine.formatMoney(existingPayment.amount, existingPayment.currency)}: ${com.example.domain.PaymentStatuses.displayLabel(oldMeta.status)} → ${com.example.domain.PaymentStatuses.displayLabel(cleanStatus)}"
+
+        if (_isDemoMode.value) {
+            _demoData.update { data ->
+                data.copy(
+                    payments = data.payments.map { pay ->
+                        if (pay.id == existingPayment.id) {
+                            pay.copy(
+                                paymentType = if (newPaymentType in listOf("FULL", "MINIMUM", "PARTIAL", "CUSTOM")) newPaymentType else pay.paymentType,
+                                confirmationRef = encodedRef
+                            )
+                        } else pay
+                    },
+                    cards = if (updatedCard != null) {
+                        data.cards.map { if (it.id == updatedCard.id) updatedCard else it }
+                    } else data.cards
+                )
+            }
+            appContext?.let { ctx ->
+                com.example.domain.PaymentPreferencesAndAuditStore.appendAudit(ctx, existingPayment.id, existingPayment.cardName, actionLabel, auditDetail)
+            }
+            resyncDevicePaymentAlarms()
+            showSnackbar("Updated payment (${com.example.domain.PaymentStatuses.displayLabel(cleanStatus)})")
+            return
+        }
+        viewModelScope.launch {
+            repository.updatePayment(existingPayment.id, newPaymentType, encodedRef, updatedCard)
+                .onSuccess {
+                    appContext?.let { ctx ->
+                        com.example.domain.PaymentPreferencesAndAuditStore.appendAudit(ctx, existingPayment.id, existingPayment.cardName, actionLabel, auditDetail)
+                    }
+                    resyncDevicePaymentAlarms()
+                    showSnackbar("Updated payment (${com.example.domain.PaymentStatuses.displayLabel(cleanStatus)})")
+                }
+                .onFailure { _errorMessage.value = it.localizedMessage ?: "Failed to update payment" }
+        }
+    }
+
+    fun deletePaymentRecord(payment: PaymentRecord) {
+        val oldMeta = com.example.domain.PaymentMetadataCodec.decode(payment.confirmationRef)
+        val card = uiState.value.portfolio.cards.firstOrNull { it.id == payment.cardId }
+        val updatedCard = if (card != null && oldMeta.status == com.example.domain.PaymentStatuses.POSTED) {
+            val restoredStmt = (card.statementBalance + payment.amount).coerceAtLeast(0.0)
+            val restoredCurr = (card.currentBalance + payment.amount).coerceAtLeast(0.0)
+            val remainingPayments = uiState.value.portfolio.payments
+                .filter { it.id != payment.id && it.cardId == card.id }
+                .filter { com.example.domain.PaymentMetadataCodec.decode(it.confirmationRef).status != com.example.domain.PaymentStatuses.REVERSED }
+            val latestRemaining = remainingPayments.maxByOrNull { it.paymentDate }
+            card.copy(
+                currentBalance = restoredCurr,
+                statementBalance = restoredStmt,
+                paymentStatus = if (restoredStmt <= 0.01) "PAID" else "PENDING",
+                lastPaymentAmount = latestRemaining?.amount ?: 0.0,
+                lastPaymentDate = latestRemaining?.paymentDate.orEmpty()
+            )
+        } else null
+        val auditDetail = "Deleted ${CardWiseEngine.formatMoney(payment.amount, payment.currency)} (${payment.paymentDate})"
+
+        if (_isDemoMode.value) {
+            _demoData.update { data ->
+                data.copy(
+                    payments = data.payments.filterNot { it.id == payment.id },
+                    cards = if (updatedCard != null) {
+                        data.cards.map { if (it.id == updatedCard.id) updatedCard else it }
+                    } else data.cards
+                )
+            }
+            appContext?.let { ctx ->
+                com.example.domain.PaymentPreferencesAndAuditStore.appendAudit(ctx, payment.id, payment.cardName, "DELETED", auditDetail)
+            }
+            resyncDevicePaymentAlarms()
+            showSnackbar("Payment deleted for ${payment.cardName}")
+            return
+        }
+        viewModelScope.launch {
+            repository.deletePayment(payment.id, updatedCard)
+                .onSuccess {
+                    appContext?.let { ctx ->
+                        com.example.domain.PaymentPreferencesAndAuditStore.appendAudit(ctx, payment.id, payment.cardName, "DELETED", auditDetail)
+                    }
+                    resyncDevicePaymentAlarms()
+                    showSnackbar("Payment deleted for ${payment.cardName}")
+                }
+                .onFailure { _errorMessage.value = it.localizedMessage ?: "Failed to delete payment" }
+        }
+    }
+
+    suspend fun scanReceiptBitmap(bitmap: android.graphics.Bitmap): Result<com.example.ai.ExtractedReceiptDraft> {
+        return runCatching {
+            val portfolio = uiState.value.portfolio
+            aiService.extractReceipt(
+                bitmap = bitmap,
+                existingCardNames = portfolio.cards.map { "${it.bankName} ${it.cardName}".trim() },
+                defaultCurrency = portfolio.profile.effectiveDisplayCurrency
+            )
         }
     }
 

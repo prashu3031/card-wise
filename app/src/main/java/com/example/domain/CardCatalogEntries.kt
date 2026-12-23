@@ -976,6 +976,45 @@ internal object CardCatalogEntries {
             lastVerifiedDate = VERIFIED_DATE
         ),
 
+        // 15b. Citi Strata (No Annual Fee)
+        CardProductSpec(
+            productId = "citi_strata",
+            issuer = "Citi",
+            productName = "Strata",
+            matchAliases = listOf("citi strata", "strata card", "strata"),
+            network = "MASTERCARD",
+            rewardCurrency = RewardCurrency.POINTS,
+            rewardProgram = "Citi ThankYou Points",
+            artwork = CardArtworkSpec("#1E3A5F", "#0F2942", "#93C5FD", CardFinishStyle.METALLIC_SAPPHIRE, CardPatternStyle.MINIMAL_HAIRLINE, "Mastercard"),
+            annualFee = 0.0,
+            baseRate = 1.0,
+            diningRate = 2.0,
+            groceryRate = 3.0,
+            travelDirectRate = 1.0,
+            travelPortalMaxRate = 5.0,
+            gasRate = 3.0,
+            shoppingRate = 1.0,
+            earnRules = listOf(
+                RewardEarnRule("cs_portal", "5X Hotels, Car Rentals & Attractions via Citi Travel", "Hotels & Cars (Portal)", RewardCategoryBucket.TRAVEL_PORTAL_HOTELS_CARS, BookingChannel.ISSUER_PORTAL, 5.0),
+                RewardEarnRule("cs_super", "3X Supermarkets", "Supermarkets", RewardCategoryBucket.GROCERIES, rate = 3.0),
+                RewardEarnRule("cs_gas", "3X Gas & EV Charging Stations", "Gas & EV Charging", RewardCategoryBucket.GAS, rate = 3.0),
+                RewardEarnRule("cs_dining", "2X Dining", "Dining", RewardCategoryBucket.DINING, rate = 2.0),
+                RewardEarnRule("cs_base", "1X All Other Purchases", "All Other Purchases", RewardCategoryBucket.BASE, rate = 1.0)
+            ),
+            defaultValuationCents = 1.0,
+            defaultValuationLabel = "Statement/Travel Baseline (1.0¢)",
+            valuationOptions = listOf(
+                ValuationOption("cs_cash", "Cash Back / Citi Travel", 1.0, "Cash / Portal", "1.0¢/pt baseline.")
+            ),
+            welcomeBonusSummary = "No-annual-fee ThankYou Points card for everyday supermarkets, gas/EV, and dining.",
+            loungeAccess = "None.",
+            protections = listOf("Purchase Protection", "Mastercard ID Theft Protection"),
+            benefits = emptyList(),
+            officialUrl = "https://www.citi.com/credit-cards/citi-strata-credit-card",
+            sourceName = "Citi Official Product Terms",
+            lastVerifiedDate = VERIFIED_DATE
+        ),
+
         // 16. Citi Strata Premier
         CardProductSpec(
             productId = "citi_strata_premier",

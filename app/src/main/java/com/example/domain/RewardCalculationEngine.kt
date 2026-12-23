@@ -146,11 +146,16 @@ object RewardCalculationEngine {
             CardProductCatalog.getById(it)
         } ?: CardProductCatalog.findMatch(card)
 
+        val useCustomArtwork = customConfig != null &&
+            !customConfig.localBackgroundFileName.isNullOrBlank() &&
+            customConfig.resolvedArtworkMode == CardArtworkMode.CUSTOM &&
+            !customConfig.hideCustomBackground
         val cleanedImageUrl = when {
-            customConfig?.hideCustomBackground == true -> ""
-            !customConfig?.localBackgroundFileName.isNullOrBlank() -> "$LOCAL_BG_PREFIX${customConfig!!.localBackgroundFileName}"
+            useCustomArtwork -> "$LOCAL_BG_PREFIX${customConfig!!.localBackgroundFileName}"
+            customConfig?.hideCustomBackground == true || customConfig?.artworkMode == CardArtworkMode.OFFICIAL.name -> ""
             else -> sanitizeCardImageUrl(card.cardImageUrl)
         }
+        val resolvedVariantId = customConfig?.artworkVariantId?.takeIf { it.isNotBlank() } ?: card.artworkVariantId
 
         val hasCustomUserChanges = customConfig != null && (
             customConfig.customValuationCents != null ||
@@ -265,11 +270,18 @@ object RewardCalculationEngine {
             shoppingRate = shoppingRate,
             cardColorHex = resolvedColor,
             cardImageUrl = cleanedImageUrl,
+            artworkVariantId = resolvedVariantId,
             productId = spec?.productId.orEmpty(),
             verificationStatus = verificationStatus,
             rewardCurrencyType = currencyType,
             valuationBasisLabel = resolvedValuationLabel,
             localBackgroundFile = customConfig?.localBackgroundFileName.orEmpty(),
+            localThumbnailFile = customConfig?.localThumbnailFileName.orEmpty(),
+            useCustomArtwork = useCustomArtwork,
+            customArtworkFitMode = customConfig?.cropFitMode ?: "COVER",
+            customOverlayPreset = customConfig?.overlayPreset ?: "AUTO",
+            customOverlayInkMode = customConfig?.overlayInkMode ?: "AUTO",
+            customArtworkHasPrintedBranding = customConfig?.artworkHasPrintedBranding ?: false,
             isUserCustomized = hasCustomUserChanges
         )
     }

@@ -175,6 +175,39 @@ class CardWiseAiService(private val appContext: Context? = null) {
         createSummaryModel("gemini-3.5-flash-lite", ThinkingLevel.MINIMAL)
     }
 
+    private val receiptSchema = Schema.obj(
+        properties = mapOf(
+            "merchant" to Schema.string(description = "Clean merchant or store name from the receipt", nullable = true),
+            "amount" to Schema.double(description = "Final grand total paid on the receipt (positive number)", nullable = true),
+            "currency" to Schema.string(description = "3-letter ISO 4217 currency code (e.g. USD, INR, GBP, EUR, CAD)", nullable = true),
+            "transactionDate" to Schema.string(description = "Receipt date converted to YYYY-MM-DD", nullable = true),
+            "category" to Schema.enumeration(values = CardCategories.ALL),
+            "cardLastFour" to Schema.string(description = "Last 4 digits of card shown on receipt, if visible", nullable = true),
+            "notes" to Schema.string(description = "Concise summary of key items purchased or receipt note", nullable = true)
+        )
+    )
+
+    private fun createReceiptModel(modelName: String, level: ThinkingLevel): GenerativeModel =
+        Firebase.ai.generativeModel(
+            modelName = modelName,
+            generationConfig = generationConfig {
+                responseMimeType = "application/json"
+                responseSchema = receiptSchema
+                maxOutputTokens = 1024
+                thinkingConfig = thinkingConfig {
+                    thinkingLevel = level
+                }
+            }
+        )
+
+    private val primaryReceiptModel by lazy {
+        createReceiptModel("gemini-4-hydrogen", ThinkingLevel.LOW)
+    }
+
+    private val fallbackReceiptModel by lazy {
+        createReceiptModel("gemini-3.5-flash-lite", ThinkingLevel.MINIMAL)
+    }
+
     private fun isAppCheckOrAuthError(e: Throwable): Boolean {
         val msg = e.message.orEmpty().lowercase()
         return "app check" in msg || "403" in msg || "401" in msg
@@ -933,4 +966,59 @@ class CardWiseAiService(private val appContext: Context? = null) {
             else -> null
         }
     }
+
+    /**
+     * Extracts structured purchase details from a receipt photo using Gemini multimodal AI.
+     * Caller MUST let the user review and confirm details before saving the transaction.
+     */
+    suspend fun extractReceipt(
+        bitmap: Bitmap,
+        existingCardNames: List<String>,
+        defaultCurrency: String = "USD"
+    ): ExtractedReceiptDraft {
+        val prompt = content {
+            image(bitmap)
+            text(
+                "Extract purchase details from this receipt photo. " +
+                    "Return merchant name, final grand total amount (positive number), ISO 4217 currency code " +
+                    "(default $defaultCurrency if unclear), receipt date normalized to YYYY-MM-DD, " +
+                    "best category from the allowed enum, cardLastFour ONLY if the last 4 card digits are visible, " +
+                    "and a short 1-line summary of items in notes. " +
+                    "Existing user cards for context: ${existingCardNames.joinToString(", ")}."
+            )
+        }
+        val rawJson = executeStructuredPrompt(prompt, primaryReceiptModel, fallbackReceiptModel)
+        if (rawJson.isBlank()) {
+            throw IllegalStateException("Receipt scan returned an empty response.")
+        }
+        val json = JSONObject(rawJson)
+        val merchant = optCleanString(json, "merchant").orEmpty()
+        val amount = optCleanDouble(json, "amount")?.takeIf { it > 0.0 }
+        val currency = optCleanString(json, "currency")?.uppercase()?.takeIf { it.length == 3 } ?: defaultCurrency
+        val date = normalizeDateToIso(optCleanString(json, "transactionDate")) ?: CardWiseEngine.todayIso()
+        val rawCat = optCleanString(json, "category") ?: "OTHER"
+        val category = CardCategories.normalize(rawCat)
+        val lastFour = optCleanString(json, "cardLastFour")?.filter { it.isDigit() }?.takeLast(4)?.takeIf { it.length == 4 }
+        val notes = optCleanString(json, "notes").orEmpty().take(240)
+        return ExtractedReceiptDraft(
+            merchant = merchant,
+            amount = amount,
+            currency = currency,
+            transactionDate = date,
+            category = category,
+            cardLastFour = lastFour,
+            notes = notes
+        )
+    }
 }
+
+data class ExtractedReceiptDraft(
+    val merchant: String = "",
+    val amount: Double? = null,
+    val currency: String = "USD",
+    val transactionDate: String = "",
+    val category: String = "OTHER",
+    val cardLastFour: String? = null,
+    val notes: String = ""
+)
+

@@ -50,7 +50,7 @@
 <body>
   <main>
     <h1>CardWise Privacy Policy</h1>
-    <p class="meta">Effective Date: December 22, 2026 &bull; App Package: <code>com.aistudio.cardwise.vkpqrm</code></p>
+    <p class="meta">Effective Date: December 27, 2026 &bull; App Package: <code>com.aistudio.cardwise.vkpqrm</code></p>
 
     <p>
       CardWise is a personal credit card, bills, rewards, and expense tracking application. This Privacy Policy explains
@@ -60,9 +60,10 @@
     <h2>1. Information We Collect</h2>
     <ul>
       <li><strong>Account Information:</strong> When you sign in with Google, we receive your name, email address, and Google/Firebase account identifier (UID) solely for authentication and cloud data sync. You may also explore CardWise in Demo Mode without signing in.</li>
-      <li><strong>Financial Tracking Data You Enter:</strong> Card names, issuer names, masked last four digits, credit limits, balances, due dates, payment logs, rewards balances, offers, subscriptions, trips, budgets, and transactions you enter or import via statement CSV/PDF files. <strong>CardWise does not collect or store full credit card numbers, CVV codes, or bank login passwords.</strong></li>
+      <li><strong>Financial Tracking Data You Enter:</strong> Card names, issuer names, masked last four digits, credit limits, balances, due dates, payment logs, rewards balances, offers, subscriptions, trips, budgets, and transactions you enter or import via statement PDF, CSV, Excel (<code>.xlsx</code>), or OFX/QFX files. <strong>CardWise does not collect or store full credit card numbers, CVV codes, or bank login passwords.</strong></li>
       <li><strong>Optional Household Sharing:</strong> If you invite household members, we store the member name, email address, role, and shared card references you provide.</li>
-      <li><strong>Optional AI Assistant Prompts:</strong> If you use the in-app AI Assistant or receipt/insight analysis features, your prompt and relevant portfolio context are processed through Google Firebase AI Logic (Gemini) to generate your requested response.</li>
+      <li><strong>Optional Receipt Photos &amp; Custom Card Artwork:</strong> If you scan a receipt, the image you select or capture is processed through Google Firebase AI Logic (Gemini) solely to extract transaction details. If you choose a custom image for card artwork, it is kept locally on your device.</li>
+      <li><strong>Optional AI Assistant Prompts:</strong> If you use the in-app AI Assistant or insight analysis features, your prompt and relevant portfolio context are processed through Google Firebase AI Logic (Gemini) to generate your requested response.</li>
       <li><strong>App Security Identifiers:</strong> Firebase App Check tokens are used to protect backend APIs from abuse.</li>
     </ul>
 
@@ -72,7 +73,7 @@
       <li><strong>Notifications (<code>POST_NOTIFICATIONS</code>):</strong> Optional permission used to schedule local payment due-date reminders on your device.</li>
       <li><strong>Boot Completed (<code>RECEIVE_BOOT_COMPLETED</code>):</strong> Used to restore your scheduled local payment reminders after a device restart.</li>
       <li><strong>Biometric Authentication (<code>USE_BIOMETRIC</code>):</strong> Used strictly on-device via Android's system prompt to lock and unlock the app. Biometric data is never transmitted to or stored by CardWise.</li>
-      <li><strong>No Broad Storage, Camera, Location, Contacts, or Microphone Permissions:</strong> File imports use the system document picker.</li>
+      <li><strong>No Broad Storage, Camera, Location, Contacts, or Microphone Permissions:</strong> Statement imports, receipt scans, and custom card artwork use Android's system document picker, zero-permission Photo Picker, and system camera intent.</li>
     </ul>
 
     <h2>3. How We Use &amp; Share Data</h2>

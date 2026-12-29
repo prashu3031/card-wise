@@ -154,7 +154,7 @@ fun ExpenseOverviewTab(
             .fillMaxSize()
             .testTag("expense_overview_tab"),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 112.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // 1. Net Spending Hero Card (strictly excluding Credit Card Payments)
         item {
@@ -225,7 +225,7 @@ fun ExpenseOverviewTab(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
+                        Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.Start) {
                             Text("This Month", style = MaterialTheme.typography.labelSmall, color = heroPalette.subtleInk, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(
                                 fmt(kpi.thisMonthNetSpend),
@@ -235,7 +235,7 @@ fun ExpenseOverviewTab(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                        Column(modifier = Modifier.weight(1f)) {
+                        Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                             Text("This Year", style = MaterialTheme.typography.labelSmall, color = heroPalette.subtleInk, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(
                                 fmt(kpi.thisYearNetSpend),
@@ -290,16 +290,16 @@ fun ExpenseOverviewTab(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(34.dp)
+                                    .size(32.dp)
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(AmberBright.copy(alpha = if (style.isDark) 0.22f else 0.16f)),
+                                    .background(AmberBright.copy(alpha = if (style.isDark) 0.20f else 0.14f)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     Icons.Default.WarningAmber,
                                     contentDescription = "Attention Required",
                                     tint = AmberBright,
-                                    modifier = Modifier.size(18.dp)
+                                    modifier = Modifier.size(17.dp)
                                 )
                             }
                             Text(
@@ -371,7 +371,7 @@ fun ExpenseOverviewTab(
                                 Icon(Icons.Default.RateReview, contentDescription = null, tint = AmberBright, modifier = Modifier.size(15.dp))
                             }
                             Text(
-                                text = "$needsReviewCount transaction(s) unreviewed or categorized as Other",
+                                text = "$needsReviewCount ${if (needsReviewCount == 1) "transaction needs" else "transactions need"} review",
                                 style = MaterialTheme.typography.bodySmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = alertPalette.ink,
@@ -431,7 +431,7 @@ fun ExpenseOverviewTab(
                     value = fmt(kpi.averagePurchase),
                     subtitle = kpi.largestPurchase?.let {
                         val maxFmt = GlobalCurrencyFormatter.format(it.amount, it.currency.ifBlank { dispCurr }, profile.numberLocaleTag, profile.countryCode)
-                        "Max $maxFmt at ${it.merchant}"
+                        "Max $maxFmt · ${it.merchant}"
                     } ?: "No purchases yet",
                     icon = Icons.AutoMirrored.Filled.ReceiptLong,
                     accentColor = CobaltSecondary,
@@ -440,9 +440,9 @@ fun ExpenseOverviewTab(
                     modifier = Modifier.weight(1f).fillMaxHeight()
                 )
                 KpiMetricTile(
-                    title = "Recurring / Mo",
+                    title = "Recurring",
                     value = fmt(monthlyRecurringEstimate),
-                    subtitle = "${recurring.size} detected candidate(s)",
+                    subtitle = "${recurring.size} detected ${if (recurring.size == 1) "charge" else "charges"}",
                     icon = Icons.Default.Repeat,
                     accentColor = EmeraldPrimary,
                     onClick = { onNavigateSubPage(ExpenseSubPage.RECURRING) },
@@ -460,15 +460,15 @@ fun ExpenseOverviewTab(
             ) {
                 QuickNavShortcutCard(
                     title = "10 Charts",
-                    subtitle = "Interactive drill-down",
+                    subtitle = "Analytics",
                     icon = Icons.Default.Analytics,
                     palette = style.spendingWidget,
                     onClick = { onNavigateSubPage(ExpenseSubPage.ANALYTICS) },
                     modifier = Modifier.weight(1f).fillMaxHeight()
                 )
                 QuickNavShortcutCard(
-                    title = "Import File",
-                    subtitle = "PDF, CSV, Excel, OFX",
+                    title = "Import",
+                    subtitle = "PDF / CSV",
                     icon = Icons.Default.UploadFile,
                     palette = style.rewardsWidget,
                     onClick = { onNavigateSubPage(ExpenseSubPage.UPLOADS) },
@@ -476,7 +476,7 @@ fun ExpenseOverviewTab(
                 )
                 QuickNavShortcutCard(
                     title = "Exports",
-                    subtitle = "8 CSV/XLSX/PDF",
+                    subtitle = "CSV / PDF",
                     icon = Icons.Default.Description,
                     palette = style.aiInsightsWidget,
                     onClick = { onNavigateSubPage(ExpenseSubPage.REPORTS) },
@@ -533,7 +533,9 @@ fun ExpenseOverviewTab(
                             }
                             LinearProgressIndicator(
                                 progress = { animatedProgress },
-                                modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(4.dp))
+                                modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(4.dp)),
+                                gapSize = 0.dp,
+                                drawStopIndicator = {}
                             )
                         }
                     }
@@ -567,10 +569,10 @@ fun ExpenseOverviewTab(
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
                                 Box(
-                                    modifier = Modifier.size(34.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+                                    modifier = Modifier.size(32.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(Icons.Default.Storefront, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Default.Storefront, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(17.dp))
                                 }
                                 Column {
                                     Text(m.merchant, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -614,12 +616,12 @@ fun ExpenseOverviewTab(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(34.dp)
+                                    .size(32.dp)
                                     .clip(RoundedCornerShape(10.dp))
                                     .background(aiPalette.innerSurface),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = aiPalette.accent, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = aiPalette.accent, modifier = Modifier.size(17.dp))
                             }
                             Text(
                                 text = "AI Spending Intelligence",
@@ -665,12 +667,12 @@ fun ExpenseOverviewTab(
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(34.dp)
+                                        .size(32.dp)
                                         .clip(RoundedCornerShape(10.dp))
                                         .background(aiPalette.innerSurface),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = aiPalette.accent, modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = aiPalette.accent, modifier = Modifier.size(17.dp))
                                 }
                                 Text(
                                     text = "AI Spending Intelligence",
@@ -779,25 +781,40 @@ private fun QuickNavShortcutCard(
         modifier = modifier
             .livelyTintedGlassSurface(
                 palette = palette,
-                shape = RoundedCornerShape(20.dp)
+                shape = RoundedCornerShape(16.dp),
+                borderWidth = 1.dp
             )
             .clickable(onClick = onClick)
-            .padding(14.dp),
+            .padding(12.dp),
+        horizontalAlignment = Alignment.Start,
         verticalArrangement = Arrangement.SpaceBetween
     ) {
         Box(
             modifier = Modifier
-                .size(34.dp)
+                .size(32.dp)
                 .clip(RoundedCornerShape(10.dp))
                 .background(palette.innerSurface),
             contentAlignment = Alignment.Center
         ) {
-            Icon(icon, contentDescription = title, tint = palette.accent, modifier = Modifier.size(18.dp))
+            Icon(icon, contentDescription = title, tint = palette.accent, modifier = Modifier.size(17.dp))
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(10.dp))
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = palette.ink, maxLines = 1)
-            Text(subtitle, style = MaterialTheme.typography.labelSmall, color = palette.subtleInk, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(
+                title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = palette.ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = palette.subtleInk,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
@@ -820,7 +837,7 @@ fun ExpenseUploadsTab(
             .fillMaxSize()
             .testTag("expense_uploads_tab"),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 112.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
             val uploadPalette = style.spendingWidget

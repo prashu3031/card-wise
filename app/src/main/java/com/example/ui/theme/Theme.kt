@@ -19,10 +19,13 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -44,6 +47,8 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -148,6 +153,7 @@ enum class CardWiseThemeOption(
                 "PREMIUM_DARK", "DARK" -> PREMIUM_DARK
                 "MIDNIGHT" -> MIDNIGHT
                 "LIQUID_GLASS", "GLASS" -> LIQUID_GLASS
+                "MATERIAL_YOU", "DYNAMIC", "M3" -> PREMIUM_LIGHT
                 "MINTDAY", "MINT_FRESH" -> MINT_FRESH
                 "SUNSET_CORAL", "SUNSET" -> SUNSET_CORAL
                 "OCEAN_SKY", "OCEAN" -> OCEAN_SKY
@@ -440,8 +446,9 @@ private val MidnightDarkColorScheme = darkColorScheme(
 )
 
 val CardWiseShapes = Shapes(
-    small = RoundedCornerShape(14.dp),
-    medium = RoundedCornerShape(20.dp),
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(16.dp),
     large = RoundedCornerShape(24.dp),
     extraLarge = RoundedCornerShape(28.dp)
 )
@@ -1232,7 +1239,6 @@ fun CardWiseTheme(
 ) {
     val systemDark = isSystemInDarkTheme()
     val resolvedOption = CardWiseThemeOption.resolve(themeMode, systemDark)
-    val visualStyle = remember(resolvedOption) { buildVisualStyle(resolvedOption) }
     val reducedMotion = rememberPrefersReducedMotion()
     val colorAnimSpec = tween<Color>(durationMillis = if (reducedMotion) 0 else 220)
 
@@ -1248,18 +1254,38 @@ fun CardWiseTheme(
         }
     }
 
+    val visualStyle = remember(resolvedOption) {
+        buildVisualStyle(resolvedOption)
+    }
+
+    val activeShapes = CardWiseShapes
+
     val animBg by animateColorAsState(baseScheme.background, colorAnimSpec, label = "theme_bg")
     val animOnBg by animateColorAsState(baseScheme.onBackground, colorAnimSpec, label = "theme_on_bg")
     val animSurface by animateColorAsState(baseScheme.surface, colorAnimSpec, label = "theme_surface")
     val animOnSurface by animateColorAsState(baseScheme.onSurface, colorAnimSpec, label = "theme_on_surface")
     val animPrimary by animateColorAsState(baseScheme.primary, colorAnimSpec, label = "theme_primary")
+    val animPrimaryContainer by animateColorAsState(baseScheme.primaryContainer, colorAnimSpec, label = "theme_primary_c")
+    val animSecondary by animateColorAsState(baseScheme.secondary, colorAnimSpec, label = "theme_secondary")
+    val animSecondaryContainer by animateColorAsState(baseScheme.secondaryContainer, colorAnimSpec, label = "theme_secondary_c")
+    val animTertiary by animateColorAsState(baseScheme.tertiary, colorAnimSpec, label = "theme_tertiary")
+    val animTertiaryContainer by animateColorAsState(baseScheme.tertiaryContainer, colorAnimSpec, label = "theme_tertiary_c")
 
-    val colorScheme = remember(baseScheme, animBg, animOnBg, animSurface, animOnSurface, animPrimary) {
+    val colorScheme = remember(
+        baseScheme, animBg, animOnBg, animSurface, animOnSurface,
+        animPrimary, animPrimaryContainer, animSecondary, animSecondaryContainer,
+        animTertiary, animTertiaryContainer
+    ) {
         if (animBg == baseScheme.background &&
             animOnBg == baseScheme.onBackground &&
             animSurface == baseScheme.surface &&
             animOnSurface == baseScheme.onSurface &&
-            animPrimary == baseScheme.primary
+            animPrimary == baseScheme.primary &&
+            animPrimaryContainer == baseScheme.primaryContainer &&
+            animSecondary == baseScheme.secondary &&
+            animSecondaryContainer == baseScheme.secondaryContainer &&
+            animTertiary == baseScheme.tertiary &&
+            animTertiaryContainer == baseScheme.tertiaryContainer
         ) {
             baseScheme
         } else {
@@ -1268,7 +1294,12 @@ fun CardWiseTheme(
                 onBackground = animOnBg,
                 surface = animSurface,
                 onSurface = animOnSurface,
-                primary = animPrimary
+                primary = animPrimary,
+                primaryContainer = animPrimaryContainer,
+                secondary = animSecondary,
+                secondaryContainer = animSecondaryContainer,
+                tertiary = animTertiary,
+                tertiaryContainer = animTertiaryContainer
             )
         }
     }
@@ -1289,7 +1320,7 @@ fun CardWiseTheme(
         MaterialTheme(
             colorScheme = colorScheme,
             typography = CardWiseTypography,
-            shapes = CardWiseShapes
+            shapes = activeShapes
         ) {
             CompositionLocalProvider(LocalContentColor provides colorScheme.onBackground) {
                 content()

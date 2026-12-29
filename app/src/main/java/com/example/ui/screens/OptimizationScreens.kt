@@ -102,7 +102,7 @@ fun ExpirationRadarScreen(
     LazyColumn(
         modifier = Modifier.fillMaxSize().testTag("expiration_radar_screen"),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 112.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         if (uiState.isDemoMode) {
             item { DemoModeBanner(isDemoMode = true, onSwitchMode = { onSwitchMode(false) }) }
@@ -241,7 +241,7 @@ fun AnnualFeeOptimizerScreen(
     LazyColumn(
         modifier = Modifier.fillMaxSize().testTag("fee_optimizer_screen"),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 112.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         if (uiState.isDemoMode) {
             item { DemoModeBanner(isDemoMode = true, onSwitchMode = { onSwitchMode(false) }) }
@@ -438,7 +438,7 @@ fun WelcomeBonusTrackerScreen(
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 112.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             if (uiState.isDemoMode) {
                 item { DemoModeBanner(isDemoMode = true, onSwitchMode = { onSwitchMode(false) }) }

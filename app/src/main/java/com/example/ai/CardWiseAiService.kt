@@ -66,6 +66,7 @@ class CardWiseAiService(private val appContext: Context? = null) {
             3. Clearly label estimates, point valuations, and assumptions. Never present suggestions as guaranteed financial outcomes or official credit bureau scores.
             4. Never recommend unnecessary spending just to earn points or hit a welcome bonus.
             5. Keep answers concise, scannable, and directly actionable with exact numbers from the user's portfolio.
+            6. FORMAT CLEANLY: Do NOT use raw markdown clutter like **bold** around every label or nested "* **Label:**" lists. Write plain, crisp sentences and simple short bullet lines using "• Label: value" (max 4–5 bullets unless asked for full detail).
             """.trimIndent()
         )
     }
@@ -224,26 +225,31 @@ class CardWiseAiService(private val appContext: Context? = null) {
             return TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(message) ||
                 TRANSIENT_SERVER_ERROR_PHRASES.any { it in message }
         }
-        return "something unexpected happened" in message || "unexpected" in message
+        return "something unexpected happened" in message ||
+            "unexpected" in message ||
+            "thinking level" in message ||
+            "not supported for this model" in message
     }
 
     private suspend fun <T> runWithFallback(
         primary: GenerativeModel,
         fallback: GenerativeModel,
+        primaryTimeoutMs: Long = PRIMARY_TIMEOUT_MS,
+        fallbackTimeoutMs: Long = FALLBACK_TIMEOUT_MS,
         block: suspend (GenerativeModel) -> T
     ): T {
         try {
-            return withTimeout(PRIMARY_TIMEOUT_MS) { block(primary) }
+            return withTimeout(primaryTimeoutMs) { block(primary) }
         } catch (e: TimeoutCancellationException) {
             currentCoroutineContext().ensureActive()
-            Log.w(TAG, "Primary model timed out after ${PRIMARY_TIMEOUT_MS}ms; falling back", e)
+            Log.w(TAG, "Primary model timed out after ${primaryTimeoutMs}ms; falling back", e)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             if (!isTransientAiFailure(e)) throw e
             Log.w(TAG, "Primary model hit transient error; falling back", e)
         }
-        return withTimeout(FALLBACK_TIMEOUT_MS) { block(fallback) }
+        return withTimeout(fallbackTimeoutMs) { block(fallback) }
     }
 
     fun buildPortfolioContextJson(data: CardWisePortfolioData, isDemoMode: Boolean): String {
@@ -348,13 +354,38 @@ class CardWiseAiService(private val appContext: Context? = null) {
 
         val anomalies = CardWiseEngine.detectAnomalies(data.transactions)
         root.put("detectedAlertsCount", anomalies.size)
+
+        // Compact monthly totals by merchant so questions like "what did I spend at HEB last month?" are exact.
+        val monthlyMerchantTotals = JSONObject()
+        data.transactions
+            .filter { !it.deletedAudit && !it.excludeFromAnalytics && CardTransactionTypes.isPurchaseSpending(it.transactionType) }
+            .groupBy { it.transactionDate.take(7) }
+            .entries
+            .sortedByDescending { it.key }
+            .take(6)
+            .forEach { (ym, txs) ->
+                val byMerchant = JSONObject()
+                txs.groupBy { ExpenseIntelligenceEngine.normalizeMerchantName(it.merchant, data.merchantRules) }
+                    .entries
+                    .sortedByDescending { e -> e.value.sumOf { it.amount } }
+                    .take(25)
+                    .forEach { (merch, mTxs) ->
+                        val curr = mTxs.firstOrNull()?.currency ?: data.profile.effectiveDisplayCurrency
+                        val sum = "%.2f".format(mTxs.sumOf { it.amount })
+                        byMerchant.put(merch, "$sum $curr")
+                    }
+                monthlyMerchantTotals.put(ym, byMerchant)
+            }
+        root.put("monthlyMerchantSpending", monthlyMerchantTotals)
+
         val txArr = JSONArray()
-        data.transactions.sortedByDescending { it.transactionDate }.take(20).forEach { t ->
+        data.transactions.sortedByDescending { it.transactionDate }.take(60).forEach { t ->
             txArr.put(JSONObject().apply {
                 put("date", t.transactionDate)
                 put("card", t.cardName)
                 put("merchant", t.merchant)
                 put("category", t.category)
+                put("type", t.transactionType)
                 put("amount", "${t.amount} ${t.currency}")
             })
         }
@@ -379,17 +410,32 @@ class CardWiseAiService(private val appContext: Context? = null) {
             $question
         """.trimIndent()
 
-        return runWithFallback(primaryAssistantModel, fallbackAssistantModel) { model ->
-            val chat = model.startChat(history = history)
-            val accumulated = StringBuilder()
-            chat.sendMessageStream(augmentedPrompt).collect { chunk ->
-                val delta = chunk.text
-                if (!delta.isNullOrEmpty()) {
-                    accumulated.append(delta)
-                    onChunk(accumulated.toString())
+        val accumulated = StringBuilder()
+        return try {
+            runWithFallback(
+                primary = primaryAssistantModel,
+                fallback = fallbackAssistantModel,
+                primaryTimeoutMs = 20_000L,
+                fallbackTimeoutMs = 20_000L
+            ) { model ->
+                val chat = model.startChat(history = history)
+                accumulated.clear()
+                chat.sendMessageStream(augmentedPrompt).collect { chunk ->
+                    val delta = chunk.text
+                    if (!delta.isNullOrEmpty()) {
+                        accumulated.append(delta)
+                        onChunk(accumulated.toString())
+                    }
                 }
+                accumulated.toString()
             }
-            accumulated.toString()
+        } catch (e: TimeoutCancellationException) {
+            currentCoroutineContext().ensureActive()
+            if (accumulated.isNotBlank()) accumulated.toString() else throw e
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (accumulated.isNotBlank()) accumulated.toString() else throw e
         }
     }
 

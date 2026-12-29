@@ -138,6 +138,8 @@ fun ExpenseRecurringTab(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
+            val activeCount = subs.count { it.active }
+            val hikeCount = candidates.count { it.priceIncreased }
             Row(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max)
@@ -145,7 +147,7 @@ fun ExpenseRecurringTab(
                 KpiMetricTile(
                     title = "Monthly Recurring",
                     value = fmt(monthlyTotal),
-                    subtitle = "${subs.count { it.active }} active subscription(s)",
+                    subtitle = "$activeCount active ${if (activeCount == 1) "plan" else "plans"}",
                     icon = Icons.Default.Repeat,
                     accentColor = EmeraldPrimary,
                     modifier = Modifier.weight(1f).fillMaxHeight()
@@ -153,7 +155,7 @@ fun ExpenseRecurringTab(
                 KpiMetricTile(
                     title = "Annual Run Rate",
                     value = fmt(annualTotal),
-                    subtitle = "${candidates.count { it.priceIncreased }} price hike(s)",
+                    subtitle = "$hikeCount price ${if (hikeCount == 1) "hike" else "hikes"}",
                     icon = Icons.Default.Repeat,
                     accentColor = CobaltSecondary,
                     modifier = Modifier.weight(1f).fillMaxHeight()
@@ -166,6 +168,7 @@ fun ExpenseRecurringTab(
                 SectionHeader(title = "Auto-Detected Recurring (${candidates.size})", modifier = Modifier.weight(1f))
                 TextButton(onClick = { showAddDialog = true }, modifier = Modifier.minimumInteractiveComponentSize()) {
                     Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
                     Text("Add")
                 }
             }
@@ -175,22 +178,36 @@ fun ExpenseRecurringTab(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .livelyCardSurface(shape = RoundedCornerShape(18.dp))
+                    .livelyCardSurface(shape = RoundedCornerShape(16.dp))
                     .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(cand.merchant, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            cand.merchant,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                         Text(
                             "${cand.frequency} • ${cand.cardName} • Next ${cand.nextExpectedDate}",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     Text(
                         fmt(cand.typicalAmount),
-                        style = MaterialTheme.typography.titleSmall.asFinancialAmount()
+                        style = MaterialTheme.typography.titleSmall.asFinancialAmount(),
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
                 FlowRow(
@@ -225,24 +242,34 @@ fun ExpenseRecurringTab(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .livelyCardSurface(shape = RoundedCornerShape(18.dp))
+                        .livelyCardSurface(shape = RoundedCornerShape(16.dp))
                         .padding(14.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(sub.merchant, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            sub.merchant,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                         Text(
                             "${sub.frequency} • ${sub.cardName} • Next ${sub.nextBillingDate}",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
                         if (sub.priceIncreased) {
                             val sCurr = sub.currency.ifBlank { dispCurr }
                             Text(
                                 "Up from ${GlobalCurrencyFormatter.format(sub.previousAmount, sCurr, profile.numberLocaleTag, profile.countryCode)}",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = AmberBright
+                                color = AmberBright,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -250,7 +277,9 @@ fun ExpenseRecurringTab(
                         val sCurr = sub.currency.ifBlank { dispCurr }
                         Text(
                             GlobalCurrencyFormatter.format(sub.amount, sCurr, profile.numberLocaleTag, profile.countryCode),
-                            style = MaterialTheme.typography.titleSmall.asFinancialAmount()
+                            style = MaterialTheme.typography.titleSmall.asFinancialAmount(),
+                            maxLines = 1,
+                            softWrap = false
                         )
                         Switch(checked = sub.active, onCheckedChange = { onToggleSubscription(sub.id, it) })
                     }

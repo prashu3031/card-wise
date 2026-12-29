@@ -168,8 +168,8 @@ internal fun RegionalPreferencesScreen(
         }
         LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 112.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 112.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
                 SettingsGroupedSection(
@@ -376,6 +376,10 @@ internal fun AppearanceSettingsScreen(
         CardWiseThemeOption.resolve(if (followSystem) "SYSTEM" else previewThemeKey, systemDark)
     }
 
+    val previewIsDark = previewOption == CardWiseThemeOption.PREMIUM_DARK || previewOption == CardWiseThemeOption.MIDNIGHT
+    val previewC1 = previewOption.swatchPrimary
+    val previewC2 = previewOption.swatchSecondary
+    val previewC3 = previewOption.swatchTertiary
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -390,8 +394,8 @@ internal fun AppearanceSettingsScreen(
         }
         LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 112.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 112.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // Live Theme Preview Tile
             item {
@@ -411,11 +415,7 @@ internal fun AppearanceSettingsScreen(
                             .fillMaxWidth()
                             .height(78.dp)
                             .clip(RoundedCornerShape(16.dp))
-                            .background(
-                                Brush.linearGradient(
-                                    listOf(previewOption.swatchPrimary, previewOption.swatchSecondary, previewOption.swatchTertiary)
-                                )
-                            )
+                            .background(Brush.linearGradient(listOf(previewC1, previewC2, previewC3)))
                             .border(1.dp, Color.White.copy(alpha = 0.65f), RoundedCornerShape(16.dp))
                             .padding(14.dp)
                     ) {
@@ -424,7 +424,7 @@ internal fun AppearanceSettingsScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            val isPreviewDark = previewOption == CardWiseThemeOption.PREMIUM_DARK || previewOption == CardWiseThemeOption.MIDNIGHT
+                            val isPreviewDark = previewIsDark
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
                                     text = previewOption.label,

@@ -106,7 +106,7 @@ fun SmartWalletScreen(
     LazyColumn(
         modifier = Modifier.fillMaxSize().testTag("smart_wallet_screen"),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 112.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         if (uiState.isDemoMode) {
             item { DemoModeBanner(isDemoMode = true, onSwitchMode = { onSwitchMode(false) }) }

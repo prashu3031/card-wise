@@ -640,6 +640,71 @@ object ExpenseIntelligenceEngine {
             }
     }
 
+    fun formatCardDisplayName(bankName: String, cardName: String): String {
+        val bank = bankName.trim()
+        val card = cardName.trim()
+        if (bank.isEmpty()) return card.ifEmpty { "Card" }
+        if (card.isEmpty()) return bank
+        val bankLow = bank.lowercase(Locale.US)
+        val cardLow = card.lowercase(Locale.US)
+        if (cardLow.startsWith(bankLow) || cardLow.contains(bankLow)) {
+            return card
+        }
+        return "$bank $card"
+    }
+
+    private fun normalizeCardMatchToken(raw: String): String =
+        raw.lowercase(Locale.US)
+            .replace(Regex("\\bcredit\\s+card\\b"), "")
+            .replace(Regex("\\bcard\\b"), "")
+            .replace(Regex("[^a-z0-9]+"), "")
+
+    private fun resolveCanonicalCardId(
+        tx: CardTransaction,
+        cards: List<CreditCard>,
+        cardIdSet: Set<String>
+    ): String {
+        if (tx.cardId.isNotBlank() && tx.cardId in cardIdSet) {
+            return tx.cardId
+        }
+        val txLast4 = tx.lastFourDigits.filter { it.isDigit() }.takeLast(4)
+        val txProductNorm = normalizeCardMatchToken(tx.cardName)
+        val txFullNorm = normalizeCardMatchToken("${tx.bankName} ${tx.cardName}")
+
+        if (txLast4.length == 4) {
+            val sameLast4 = cards.filter { it.lastFourDigits.filter { ch -> ch.isDigit() }.takeLast(4) == txLast4 }
+            if (sameLast4.size == 1) return sameLast4.first().id
+            val namedMatch = sameLast4.firstOrNull { c ->
+                val cNorm = normalizeCardMatchToken(c.cardName)
+                val cFull = normalizeCardMatchToken("${c.bankName} ${c.cardName}")
+                (txProductNorm.length >= 4 && (cFull.contains(txProductNorm) || txProductNorm.contains(cNorm))) ||
+                    (txFullNorm.length >= 4 && (cFull.contains(txFullNorm) || txFullNorm.contains(cFull)))
+            }
+            if (namedMatch != null) return namedMatch.id
+        }
+
+        if (txProductNorm.length >= 4 || txFullNorm.length >= 4) {
+            val bestMatch = cards
+                .mapNotNull { c ->
+                    val cProductNorm = normalizeCardMatchToken(c.cardName)
+                    val cFullNorm = normalizeCardMatchToken("${c.bankName} ${c.cardName}")
+                    val score = when {
+                        txFullNorm.length >= 4 && txFullNorm == cFullNorm -> 100 + cFullNorm.length
+                        txProductNorm.length >= 4 && txProductNorm == cProductNorm -> 90 + cProductNorm.length
+                        txProductNorm.length >= 4 && cFullNorm.contains(txProductNorm) -> 70 + txProductNorm.length
+                        cProductNorm.length >= 4 && txFullNorm.contains(cProductNorm) -> 60 + cProductNorm.length
+                        cProductNorm.length >= 4 && txProductNorm.contains(cProductNorm) -> 50 + cProductNorm.length
+                        else -> 0
+                    }
+                    if (score > 0) c.id to score else null
+                }
+                .maxByOrNull { it.second }
+            if (bestMatch != null) return bestMatch.first
+        }
+
+        return tx.cardId
+    }
+
     // Chart 3: Credit Card Spending Comparison
     fun buildCardComparison(
         transactions: List<CardTransaction>,
@@ -650,9 +715,62 @@ object ExpenseIntelligenceEngine {
     ): List<CardSpendPoint> {
         val conv = { tx: CardTransaction -> txAmountIn(tx, displayCurrency, fxRatesFromUsd, usdToInrRate) }
         val active = transactions.filter { !it.deletedAudit && !it.excludeFromAnalytics }
-        val cardMap = cards.associateBy { it.id }
-        val grouped = active.groupBy { it.cardId }
-        val allCardIds = (cards.map { it.id } + grouped.keys).distinct()
+
+        // Deduplicate portfolio cards that represent the same physical card (same normalized name + last4).
+        val canonicalCardsByKey = linkedMapOf<String, CreditCard>()
+        val idToCanonicalId = mutableMapOf<String, String>()
+        cards.forEach { card ->
+            val nameKey = normalizeCardMatchToken(formatCardDisplayName(card.bankName, card.cardName))
+            val last4Key = card.lastFourDigits.filter { it.isDigit() }.takeLast(4)
+            val key = if (last4Key.length == 4) "$nameKey#$last4Key" else "$nameKey#${card.bankName.lowercase(Locale.US)}"
+            val existing = canonicalCardsByKey[key]
+            if (existing == null) {
+                canonicalCardsByKey[key] = card
+                idToCanonicalId[card.id] = card.id
+            } else {
+                idToCanonicalId[card.id] = existing.id
+            }
+        }
+        val canonicalCards = canonicalCardsByKey.values.toList()
+        val canonicalIdSet = canonicalCards.map { it.id }.toSet()
+        val cardMap = canonicalCards.associateBy { it.id }
+
+        fun txDedupKey(tx: CardTransaction): String {
+            val cents = kotlin.math.round(tx.amount * 100.0).toLong()
+            val merch = tx.merchant.trim().lowercase(Locale.US)
+            val type = CardTransactionTypes.normalize(tx.transactionType)
+            return "${tx.transactionDate}|$cents|$merch|$type"
+        }
+
+        // First assign transactions belonging directly to a canonical card ID, then merge orphaned IDs without double-counting duplicates.
+        val grouped = linkedMapOf<String, MutableList<CardTransaction>>()
+        val primarySigs = mutableMapOf<String, MutableSet<String>>()
+        val orphanTxs = mutableListOf<Pair<String, CardTransaction>>()
+
+        active.forEach { tx ->
+            val directMapped = idToCanonicalId[tx.cardId]
+            if (directMapped != null && directMapped in canonicalIdSet) {
+                grouped.getOrPut(directMapped) { mutableListOf() }.add(tx)
+                if (tx.cardId == directMapped) {
+                    primarySigs.getOrPut(directMapped) { mutableSetOf() }.add(txDedupKey(tx))
+                }
+            } else {
+                val resolvedId = resolveCanonicalCardId(tx, canonicalCards, canonicalIdSet)
+                orphanTxs.add(resolvedId to tx)
+            }
+        }
+
+        val seenOrphanSigs = mutableMapOf<String, MutableSet<String>>()
+        orphanTxs.forEach { (resolvedId, tx) ->
+            val sig = txDedupKey(tx)
+            val existingPrimary = primarySigs[resolvedId].orEmpty()
+            val alreadySeenOrphan = seenOrphanSigs.getOrPut(resolvedId) { mutableSetOf() }
+            if (sig !in existingPrimary && alreadySeenOrphan.add(sig)) {
+                grouped.getOrPut(resolvedId) { mutableListOf() }.add(tx)
+            }
+        }
+
+        val allCardIds = (canonicalCards.map { it.id } + grouped.keys).distinct()
         return allCardIds.mapNotNull { cid ->
             val txs = grouped[cid].orEmpty()
             val card = cardMap[cid]

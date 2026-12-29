@@ -789,19 +789,26 @@ fun KpiMetricTile(
     val titleInk = widgetPalette?.subtleInk ?: MaterialTheme.colorScheme.onSurfaceVariant
     val valueInk = widgetPalette?.ink ?: MaterialTheme.colorScheme.onSurface
     val interactionSource = remember { MutableInteractionSource() }
+    val tileShape = RoundedCornerShape(20.dp)
     val surfaceMod = if (widgetPalette != null) {
         modifier.livelyTintedGlassSurface(
             palette = widgetPalette,
-            shape = RoundedCornerShape(22.dp),
-            borderWidth = 1.2.dp,
+            shape = tileShape,
+            borderWidth = 1.1.dp,
             tier = GlassMaterialTier.FROSTED_GLASS
         )
     } else {
         modifier.livelyCardSurface(
-            shape = RoundedCornerShape(22.dp),
+            shape = tileShape,
             borderWidth = if (style.isLiquidGlass) 1.2.dp else 1.1.dp,
             tier = GlassMaterialTier.FROSTED_GLASS
         )
+    }
+
+    val amountFontSize = when {
+        value.length >= 13 -> 15.sp
+        value.length >= 10 -> 17.5.sp
+        else -> 20.sp
     }
 
     Column(
@@ -820,64 +827,67 @@ fun KpiMetricTile(
                 }
             )
             .padding(14.dp),
-        verticalArrangement = Arrangement.SpaceBetween
+        verticalArrangement = Arrangement.Top
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Medium,
-                    color = titleInk,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                Box(
-                    modifier = if (style.isAppleLiquidGlass) {
-                        Modifier
-                            .size(34.dp)
-                            .livelyInnerGlassSurface(
-                                shape = RoundedCornerShape(11.dp),
-                                tintColor = resolvedAccent.copy(alpha = if (style.isDark) 0.22f else 0.14f),
-                                accentColor = resolvedAccent,
-                                tier = GlassMaterialTier.CLEAR_GLASS
-                            )
-                    } else {
-                        Modifier
-                            .size(34.dp)
-                            .clip(RoundedCornerShape(11.dp))
-                            .background(resolvedAccent.copy(alpha = if (style.isDark) 0.22f else 0.16f))
-                    },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = title,
-                        tint = resolvedAccent,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
-            FinancialAnimatedText(
-                text = value,
-                style = MaterialTheme.typography.titleLarge.asFinancialAmount(fontSize = 20.sp),
-                color = valueInk,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 32.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelMedium.copy(lineHeight = 16.sp),
+                fontWeight = FontWeight.Medium,
+                color = titleInk,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
             )
+            Box(
+                modifier = if (style.isAppleLiquidGlass) {
+                    Modifier
+                        .size(32.dp)
+                        .livelyInnerGlassSurface(
+                            shape = RoundedCornerShape(10.dp),
+                            tintColor = resolvedAccent.copy(alpha = if (style.isDark) 0.20f else 0.12f),
+                            accentColor = resolvedAccent,
+                            tier = GlassMaterialTier.CLEAR_GLASS
+                        )
+                } else {
+                    Modifier
+                        .size(32.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(resolvedAccent.copy(alpha = if (style.isDark) 0.20f else 0.13f))
+                },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = title,
+                    tint = resolvedAccent,
+                    modifier = Modifier.size(17.dp)
+                )
+            }
         }
+        Spacer(Modifier.height(10.dp))
+        FinancialAnimatedText(
+            text = value,
+            style = MaterialTheme.typography.titleLarge
+                .asFinancialAmount(fontSize = amountFontSize)
+                .copy(lineHeight = (amountFontSize.value * 1.32f).sp),
+            color = valueInk,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
         if (subtitle != null) {
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(4.dp))
             Text(
                 text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodySmall.copy(lineHeight = 16.sp),
                 color = titleInk,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
         }

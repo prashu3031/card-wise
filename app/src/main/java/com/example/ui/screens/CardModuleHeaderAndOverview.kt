@@ -198,6 +198,12 @@ internal fun CompactCardOverviewHeader(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.Top
         ) {
+            val compactDue = if (card.paymentDueDate.isNotBlank()) {
+                runCatching {
+                    java.time.LocalDate.parse(card.paymentDueDate)
+                        .format(java.time.format.DateTimeFormatter.ofPattern("MMM d"))
+                }.getOrDefault(card.paymentDueDate)
+            } else ""
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = (spec?.issuer ?: card.bankName).uppercase(),
@@ -215,26 +221,34 @@ internal fun CompactCardOverviewHeader(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                val compactDue = if (card.paymentDueDate.isNotBlank()) {
-                    runCatching {
-                        java.time.LocalDate.parse(card.paymentDueDate)
-                            .format(java.time.format.DateTimeFormatter.ofPattern("MMM d"))
-                    }.getOrDefault(card.paymentDueDate)
-                } else ""
                 Text(
-                    text = "${card.network} •••• ${card.lastFourDigits}" +
-                        if (compactDue.isNotBlank()) " • Due $compactDue" else "",
+                    text = "${card.network} •••• ${card.lastFourDigits}",
                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFontFamily),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Spacer(Modifier.width(8.dp))
-            StatusPill(
-                label = card.paymentStatus.replace("_", " "),
-                color = statusColor
-            )
+            Spacer(Modifier.width(10.dp))
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                StatusPill(
+                    label = card.paymentStatus.replace("_", " "),
+                    color = statusColor
+                )
+                if (compactDue.isNotBlank()) {
+                    Text(
+                        text = "Due $compactDue",
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFontFamily),
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
         }
 
         FlowRow(
@@ -498,9 +512,9 @@ internal fun CardOverviewRecentActivity(
         modifier = Modifier
             .fillMaxWidth()
             .livelyCardSurface(shape = RoundedCornerShape(20.dp), borderWidth = 1.dp)
-            .padding(16.dp)
+            .padding(horizontal = 14.dp, vertical = 10.dp)
             .testTag("recent_transactions_section"),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -526,13 +540,23 @@ internal fun CardOverviewRecentActivity(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            TextButton(
-                onClick = onViewAll,
+            Box(
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
-                    .testTag("view_card_transactions_button")
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onViewAll)
+                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                    .testTag("view_card_transactions_button"),
+                contentAlignment = Alignment.CenterEnd
             ) {
-                Text("View All")
+                Text(
+                    text = "View All",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    softWrap = false
+                )
             }
         }
 
@@ -540,10 +564,11 @@ internal fun CardOverviewRecentActivity(
             Text(
                 text = "No transactions logged for this card yet. Import a PDF or CSV statement to sync activity.",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(vertical = 6.dp)
             )
         } else {
-            latest.forEach { tx ->
+            latest.forEachIndexed { idx, tx ->
                 val isCredit = CardTransactionTypes.isPayment(tx.transactionType) ||
                     CardTransactionTypes.isSpendReduction(tx.transactionType) ||
                     CardTransactionTypes.normalize(tx.transactionType) == "CASHBACK_REWARD_CREDIT"
@@ -551,18 +576,14 @@ internal fun CardOverviewRecentActivity(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .livelyInnerGlassSurface(
-                            shape = RoundedCornerShape(12.dp),
-                            accentColor = if (isCredit) EmeraldPrimary else MaterialTheme.colorScheme.primary
-                        )
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                        .padding(vertical = 9.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
                             text = tx.merchant.ifBlank { tx.originalDescription.ifBlank { "Transaction" } },
-                            style = MaterialTheme.typography.labelLarge,
+                            style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -588,17 +609,24 @@ internal fun CardOverviewRecentActivity(
                                         text = "PENDING",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = AmberBright,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
                                     )
                                 }
                             }
                         }
                     }
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(12.dp))
                     Text(
                         text = (if (isCredit) "-" else "") + CardWiseEngine.formatMoney(tx.amount, tx.currency.ifBlank { card.currency }),
                         style = MaterialTheme.typography.labelLarge.asFinancialAmount(),
-                        color = if (isCredit) EmeraldPrimary else MaterialTheme.colorScheme.onSurface
+                        color = if (isCredit) EmeraldPrimary else MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+                if (idx < latest.lastIndex) {
+                    androidx.compose.material3.HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f)
                     )
                 }
             }

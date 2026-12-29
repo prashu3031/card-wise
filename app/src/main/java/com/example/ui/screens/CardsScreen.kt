@@ -52,11 +52,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -82,10 +79,10 @@ import com.example.model.StatementSummaryEdits
 import com.example.ui.components.CardArtworkCropEditorDialog
 import com.example.ui.components.CardArtworkPrivacyWarningDialog
 import com.example.ui.components.CardWiseFilterPill
-import com.example.ui.components.CreditCard3DCarousel
 import com.example.ui.components.DemoModeBanner
 import com.example.ui.components.EmptyPortfolioCard
 import com.example.ui.components.SecurityNoticeFooter
+import com.example.ui.components.WalletPocketCardCarousel
 import com.example.ui.theme.AnimatedModalBody
 import com.example.ui.theme.CardWiseMotion
 import com.example.ui.theme.GlassMaterialTier
@@ -95,15 +92,13 @@ import com.example.ui.theme.livelyCardSurface
 import com.example.ui.theme.livelyInnerGlassSurface
 import com.example.ui.theme.rememberPrefersReducedMotion
 import com.example.viewmodel.CardWiseUiState
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.launch
-import kotlin.math.abs
 
 @Composable
 fun CardsScreen(
     uiState: CardWiseUiState,
     selectedCardId: String? = null,
+    walletColorOverrides: Map<String, Long> = emptyMap(),
+    resetToOverviewSignal: Int = 0,
     onSelectCard: (String) -> Unit = {},
     onSaveCard: (CreditCard, Boolean) -> Unit,
     onDeleteCard: (String) -> Unit,
@@ -151,9 +146,6 @@ fun CardsScreen(
     listState: LazyListState = rememberLazyListState()
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var selectedBankFilter by remember { mutableStateOf("ALL") }
-    var selectedCountryFilter by remember { mutableStateOf("ALL") }
     var showAddEditDialog by remember { mutableStateOf(false) }
     var editingCard by remember { mutableStateOf<CreditCard?>(null) }
     var statementTargetCard by remember { mutableStateOf<CreditCard?>(null) }
@@ -168,6 +160,12 @@ fun CardsScreen(
 
     fun navigateToSection(section: CardModuleSection) {
         activeSectionKey = section.name
+    }
+
+    LaunchedEffect(resetToOverviewSignal) {
+        if (resetToOverviewSignal > 0) {
+            activeSectionKey = CardModuleSection.OVERVIEW.name
+        }
     }
 
     // Intercept system back button when inside a card module sub-screen
@@ -202,22 +200,7 @@ fun CardsScreen(
     }
 
     val cards = uiState.portfolio.cards
-    val countries = remember(cards) {
-        listOf("ALL") + cards.map { CountryCurrencyCatalog.normalizeCountryCode(it.countryCode) }.distinct().sorted()
-    }
-    val banks = remember(cards, selectedCountryFilter) {
-        val scoped = cards.filter {
-            selectedCountryFilter == "ALL" || CountryCurrencyCatalog.normalizeCountryCode(it.countryCode) == selectedCountryFilter
-        }
-        listOf("ALL") + scoped.map { it.bankName }.distinct().sorted()
-    }
-    val filteredCards = remember(cards, selectedBankFilter, selectedCountryFilter) {
-        cards.filter { card ->
-            val countryOk = selectedCountryFilter == "ALL" || CountryCurrencyCatalog.normalizeCountryCode(card.countryCode) == selectedCountryFilter
-            val bankOk = selectedBankFilter == "ALL" || card.bankName == selectedBankFilter
-            countryOk && bankOk
-        }
-    }
+    val filteredCards = cards
 
     val activeCard = remember(filteredCards, selectedCardId) {
         filteredCards.firstOrNull { it.id == selectedCardId } ?: filteredCards.firstOrNull()
@@ -270,61 +253,6 @@ fun CardsScreen(
             cardSwitchForward = activeIndex > previousCardIndex
             previousCardIndex = activeIndex
         }
-    }
-    val carouselState = rememberLazyListState()
-    var programmaticTargetId by remember { mutableStateOf<String?>(null) }
-
-    val currentFilteredCards by rememberUpdatedState(filteredCards)
-    val currentActiveCardId by rememberUpdatedState(activeCard?.id)
-    val currentOnSelectCard by rememberUpdatedState(onSelectCard)
-
-    suspend fun scrollToCard(idx: Int, cardId: String) {
-        if (idx !in currentFilteredCards.indices) return
-        programmaticTargetId = cardId
-        try {
-            carouselState.animateScrollToItem(idx)
-        } finally {
-            if (programmaticTargetId == cardId) {
-                programmaticTargetId = null
-            }
-        }
-    }
-
-    LaunchedEffect(selectedBankFilter, filteredCards.size) {
-        val target = activeCard ?: return@LaunchedEffect
-        val idx = filteredCards.indexOfFirst { it.id == target.id }
-        if (idx >= 0) {
-            val isAlreadyVisible = carouselState.layoutInfo.visibleItemsInfo.any { it.index == idx }
-            if (!isAlreadyVisible) {
-                scrollToCard(idx, target.id)
-            }
-        }
-    }
-
-    LaunchedEffect(carouselState) {
-        snapshotFlow {
-            val layoutInfo = carouselState.layoutInfo
-            val cardsList = currentFilteredCards
-            if (cardsList.isEmpty()) {
-                null
-            } else {
-                val viewportCenter = (layoutInfo.viewportStartOffset + layoutInfo.viewportEndOffset) / 2
-                val closest = layoutInfo.visibleItemsInfo
-                    .filter { it.index in cardsList.indices }
-                    .minByOrNull { abs((it.offset + it.size / 2) - viewportCenter) }
-                Triple(carouselState.isScrollInProgress, closest?.index, cardsList)
-            }
-        }
-            .distinctUntilChanged()
-            .filter { info -> info != null && !info.first && programmaticTargetId == null }
-            .collect { info ->
-                val idx = info?.second ?: return@collect
-                val cardsList = info.third
-                val targetCard = cardsList.getOrNull(idx) ?: return@collect
-                if (targetCard.id != currentActiveCardId) {
-                    currentOnSelectCard(targetCard.id)
-                }
-            }
     }
 
     // Derived data for the selected card across overview and module screens
@@ -379,8 +307,8 @@ fun CardsScreen(
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(top = 4.dp, bottom = 108.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    contentPadding = PaddingValues(top = 52.dp, bottom = 112.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     if (uiState.isDemoMode) {
                         item(key = "cards_demo_banner") {
@@ -390,124 +318,14 @@ fun CardsScreen(
                         }
                     }
 
-                    // Compact Issuer Filter Strip + Import Icon Button tightly paired with the Card Carousel
+                    // Plain, spacious wallet hero with a single minimal top-right statement upload button
                     item(key = "wallet_filters_and_carousel") {
                         Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            if (countries.size > 2 && cards.isNotEmpty()) {
-                                LazyRow(
-                                    contentPadding = PaddingValues(horizontal = 16.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    items(countries, key = { "region_$it" }) { country ->
-                                        val label = if (country == "ALL") {
-                                            "All Regions"
-                                        } else {
-                                            "${CountryCurrencyCatalog.findCountry(country).badgeText} • $country"
-                                        }
-                                        CardWiseFilterPill(
-                                            label = label,
-                                            selected = selectedCountryFilter == country,
-                                            onClick = {
-                                                selectedCountryFilter = country
-                                                selectedBankFilter = "ALL"
-                                            },
-                                            chipHeight = 36.dp,
-                                            horizontalPadding = 11.dp,
-                                            minVisualWidth = 48.dp,
-                                            useGradientGlass = true
-                                        )
-                                    }
-                                }
-                            }
-
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(start = 16.dp, end = 10.dp)
-                                    .testTag("cards_issuer_filter_row"),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
-                                if (cards.isNotEmpty() && banks.size > 1) {
-                                    LazyRow(
-                                        modifier = Modifier.weight(1f),
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        contentPadding = PaddingValues(end = 2.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        items(banks, key = { "issuer_$it" }) { bank ->
-                                            val displayLabel = when {
-                                                bank == "ALL" -> "All"
-                                                bank.equals("American Express", ignoreCase = true) -> "Amex"
-                                                bank.equals("Bank of America", ignoreCase = true) -> "BofA"
-                                                else -> bank
-                                            }
-                                            CardWiseFilterPill(
-                                                label = displayLabel,
-                                                selected = selectedBankFilter == bank,
-                                                onClick = { selectedBankFilter = bank },
-                                                chipHeight = 36.dp,
-                                                horizontalPadding = 10.dp,
-                                                minVisualWidth = 48.dp,
-                                                useGradientGlass = true,
-                                                modifier = Modifier.testTag(
-                                                    "issuer_filter_${bank.lowercase().replace(" ", "_")}"
-                                                )
-                                            )
-                                        }
-                                    }
-                                } else {
-                                    Spacer(modifier = Modifier.weight(1f))
-                                }
-
-                                Box(
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .clickable(enabled = !uiState.isExtractingStatement) {
-                                            statementTargetCard = activeCard
-                                            statementPicker.launch(arrayOf("*/*"))
-                                        }
-                                        .testTag("upload_statement_button"),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(36.dp)
-                                            .livelyInnerGlassSurface(
-                                                shape = RoundedCornerShape(11.dp),
-                                                tintColor = if (style.isDark) {
-                                                    androidx.compose.ui.graphics.Color(0x991E293B)
-                                                } else {
-                                                    androidx.compose.ui.graphics.Color.White.copy(alpha = 0.72f)
-                                                },
-                                                accentColor = MaterialTheme.colorScheme.primary,
-                                                tier = GlassMaterialTier.FROSTED_GLASS
-                                            ),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        if (uiState.isExtractingStatement) {
-                                            CircularProgressIndicator(
-                                                modifier = Modifier.size(16.dp),
-                                                strokeWidth = 2.dp,
-                                                color = MaterialTheme.colorScheme.primary
-                                            )
-                                        } else {
-                                            Icon(
-                                                imageVector = Icons.Default.UploadFile,
-                                                contentDescription = "Import statement (PDF or CSV)",
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
                             AnimatedVisibility(
                                 visible = uiState.statementError != null,
                                 enter = CardWiseMotion.accordionEnter(reducedMotion),
@@ -536,33 +354,19 @@ fun CardsScreen(
                             }
 
                             if (filteredCards.isNotEmpty()) {
-                                // 3D HORIZONTAL CREDIT CARD WALLET CAROUSEL (~16-20dp visual gap below filter pills)
-                                CreditCard3DCarousel(
+                                // Smooth GPU-driven leather wallet-pocket card switcher
+                                WalletPocketCardCarousel(
                                     cards = filteredCards,
                                     activeCardId = activeCard?.id,
-                                    carouselState = carouselState,
+                                    walletColorOverrides = walletColorOverrides,
                                     carouselTag = "horizontal_card_carousel",
-                                    onCardClick = { idx, card ->
+                                    onSelectCard = onSelectCard,
+                                    onCardClick = { _, card ->
                                         onSelectCard(card.id)
-                                        scope.launch { scrollToCard(idx, card.id) }
                                     },
-                                    onSelectIndex = { targetIdx ->
-                                        if (targetIdx in filteredCards.indices) {
-                                            val target = filteredCards[targetIdx]
-                                            onSelectCard(target.id)
-                                            scope.launch { scrollToCard(targetIdx, target.id) }
-                                        }
-                                    },
-                                    trailingContent = { cardWidth ->
-                                        item(key = "add_new_card_tile") {
-                                            AddNewCardCarouselTile(
-                                                cardWidth = cardWidth,
-                                                onClick = {
-                                                    editingCard = null
-                                                    showAddEditDialog = true
-                                                }
-                                            )
-                                        }
+                                    onAddCardClick = {
+                                        editingCard = null
+                                        showAddEditDialog = true
                                     }
                                 )
                             }
@@ -654,7 +458,12 @@ fun CardsScreen(
                                             transactionsCount = activeTransactions.size,
                                             paymentHint = paymentHint,
                                             paymentUrgent = paymentUrgent,
-                                            networkHint = "${currentCard.network} ••${currentCard.lastFourDigits}",
+                                            networkHint = when (currentCard.network.uppercase()) {
+                                                "MASTERCARD" -> "MC"
+                                                "AMERICAN EXPRESS", "AMEX" -> "Amex"
+                                                "DISCOVER" -> "Disc"
+                                                else -> currentCard.network.ifBlank { "Card" }
+                                            } + " ••${currentCard.lastFourDigits}",
                                             onOpenSection = { target -> navigateToSection(target) }
                                         )
                                     }
@@ -962,53 +771,6 @@ fun CardsScreen(
                 pendingCropUri = null
                 pendingTempCameraFile = null
             }
-        )
-    }
-}
-
-@Composable
-private fun AddNewCardCarouselTile(
-    cardWidth: Dp,
-    onClick: () -> Unit
-) {
-    val shape = RoundedCornerShape(14.dp)
-    Column(
-        modifier = Modifier
-            .width(cardWidth)
-            .aspectRatio(1.586f)
-            .livelyCardSurface(shape = shape, borderWidth = 1.3.dp)
-            .clickable(onClick = onClick)
-            .padding(20.dp)
-            .testTag("add_new_card_carousel_tile"),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        Box(
-            modifier = Modifier
-                .size(50.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Default.Add,
-                contentDescription = "Add New Card",
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(26.dp)
-            )
-        }
-        Spacer(Modifier.height(10.dp))
-        Text(
-            text = "Add New Card",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        Text(
-            text = "Add manually or auto-fill verified terms",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center
         )
     }
 }

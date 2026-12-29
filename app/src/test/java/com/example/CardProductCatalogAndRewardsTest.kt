@@ -279,5 +279,7 @@ class CardProductCatalogAndRewardsTest {
         assertEquals(CardWiseThemeOption.PREMIUM_LIGHT, CardWiseThemeOption.resolve("SYSTEM", systemDark = false))
         assertEquals(CardWiseThemeOption.PREMIUM_DARK, CardWiseThemeOption.resolve("SYSTEM", systemDark = true))
         assertEquals(CardWiseThemeOption.LIQUID_GLASS, CardWiseThemeOption.resolve("LIQUID_GLASS", systemDark = false))
+        assertEquals(CardWiseThemeOption.PREMIUM_LIGHT, CardWiseThemeOption.resolve("MATERIAL_YOU", systemDark = false))
+        assertEquals(CardWiseThemeOption.PREMIUM_LIGHT, CardWiseThemeOption.resolve("DYNAMIC", systemDark = true))
     }
 }

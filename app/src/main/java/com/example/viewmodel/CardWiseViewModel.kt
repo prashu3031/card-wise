@@ -170,6 +170,7 @@ class CardWiseViewModel(
     )
     private val _isAiResponding = MutableStateFlow(false)
     private val aiHistory = mutableListOf<Content>()
+    private var activeAiJob: kotlinx.coroutines.Job? = null
 
     private val _statementDraft = MutableStateFlow<ExtractedStatementDraft?>(null)
     private val _isExtractingStatement = MutableStateFlow(false)
@@ -2247,9 +2248,28 @@ class CardWiseViewModel(
 
     // --- AI Financial Assistant (Firebase AI Logic Streaming) ---
 
+    fun stopAiResponse() {
+        activeAiJob?.cancel()
+        activeAiJob = null
+        _aiMessages.update { list ->
+            list.map { msg ->
+                if (msg.isStreaming) {
+                    val cleaned = msg.text.ifBlank { "Stopped generating." }
+                    msg.copy(text = cleaned, isStreaming = false)
+                } else {
+                    msg
+                }
+            }
+        }
+        _isAiResponding.value = false
+    }
+
     fun sendAiQuestion(question: String) {
         val trimmed = question.trim()
-        if (trimmed.isBlank() || _isAiResponding.value) return
+        if (trimmed.isBlank()) return
+        if (_isAiResponding.value) {
+            stopAiResponse()
+        }
 
         val tzId = uiState.value.portfolio.profile.timeZoneId
         val timeFmt = SimpleDateFormat("h:mm a", Locale.getDefault()).apply {
@@ -2271,10 +2291,13 @@ class CardWiseViewModel(
             isStreaming = true
         )
 
-        _aiMessages.update { it + userMsg + placeholderMsg }
+        _aiMessages.update { list ->
+            list.map { if (it.isStreaming) it.copy(isStreaming = false) else it } + userMsg + placeholderMsg
+        }
         _isAiResponding.value = true
 
-        viewModelScope.launch {
+        activeAiJob = viewModelScope.launch {
+            var latestPartial = ""
             try {
                 val portfolioSnapshot = uiState.value.portfolio
                 val demoFlag = uiState.value.isDemoMode
@@ -2284,6 +2307,7 @@ class CardWiseViewModel(
                     portfolioData = portfolioSnapshot,
                     isDemoMode = demoFlag,
                     onChunk = { accumulated ->
+                        latestPartial = accumulated
                         _aiMessages.update { list ->
                             list.map { msg ->
                                 if (msg.id == assistantMsgId) msg.copy(text = accumulated, isStreaming = true) else msg
@@ -2291,16 +2315,17 @@ class CardWiseViewModel(
                         }
                     }
                 )
-                if (fullReply.isNotBlank()) {
+                val finalReply = fullReply.ifBlank { latestPartial }.trim()
+                if (finalReply.isNotBlank()) {
                     aiHistory.add(content("user") { text(trimmed) })
-                    aiHistory.add(content("model") { text(fullReply) })
+                    aiHistory.add(content("model") { text(finalReply) })
                     if (aiHistory.size > 16) {
                         aiHistory.removeAt(0)
                         aiHistory.removeAt(0)
                     }
                     _aiMessages.update { list ->
                         list.map { msg ->
-                            if (msg.id == assistantMsgId) msg.copy(text = fullReply, isStreaming = false) else msg
+                            if (msg.id == assistantMsgId) msg.copy(text = finalReply, isStreaming = false) else msg
                         }
                     }
                 } else {
@@ -2318,30 +2343,51 @@ class CardWiseViewModel(
                 _aiMessages.update { list ->
                     list.map { msg ->
                         if (msg.id == assistantMsgId) msg.copy(
-                            text = "The AI request timed out. Please try again in a moment.",
+                            text = latestPartial.ifBlank { "The AI request timed out. Please try again in a moment." },
                             isStreaming = false
                         ) else msg
                     }
                 }
             } catch (e: CancellationException) {
+                _aiMessages.update { list ->
+                    list.map { msg ->
+                        if (msg.id == assistantMsgId && msg.isStreaming) {
+                            msg.copy(
+                                text = latestPartial.ifBlank { "Stopped generating." },
+                                isStreaming = false
+                            )
+                        } else msg
+                    }
+                }
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "AI assistant failed", e)
                 _aiMessages.update { list ->
                     list.map { msg ->
                         if (msg.id == assistantMsgId) msg.copy(
-                            text = "Unable to reach Gemini AI: ${e.localizedMessage ?: "Please check your connection and try again."}",
+                            text = latestPartial.ifBlank {
+                                "Unable to reach Gemini AI: ${e.localizedMessage ?: "Please check your connection and try again."}"
+                            },
                             isStreaming = false
                         ) else msg
                     }
                 }
             } finally {
+                _aiMessages.update { list ->
+                    list.map { msg ->
+                        if (msg.isStreaming) msg.copy(isStreaming = false) else msg
+                    }
+                }
+                activeAiJob = null
                 _isAiResponding.value = false
             }
         }
     }
 
     fun clearAiChat() {
+        activeAiJob?.cancel()
+        activeAiJob = null
+        _isAiResponding.value = false
         aiHistory.clear()
         _aiMessages.value = listOf(
             AiChatMessage(

@@ -50,7 +50,7 @@ service cloud.firestore {
              data.usdToInrRate is number && data.usdToInrRate > 0 && data.usdToInrRate <= 1000 &&
              data.exchangeRateDate is string && data.exchangeRateDate.size() <= 20 &&
              data.utilizationAlertThreshold is int && data.utilizationAlertThreshold >= 1 && data.utilizationAlertThreshold <= 100 &&
-             data.themeMode in ['PREMIUM_LIGHT', 'PREMIUM_DARK', 'MINTDAY', 'LIQUID_GLASS', 'SUNSET_CORAL', 'OCEAN_SKY', 'MIDNIGHT', 'SYSTEM', 'LIGHT', 'DARK'] &&
+             data.themeMode in ['PREMIUM_LIGHT', 'PREMIUM_DARK', 'MINTDAY', 'LIQUID_GLASS', 'MATERIAL_YOU', 'SUNSET_CORAL', 'OCEAN_SKY', 'MIDNIGHT', 'SYSTEM', 'LIGHT', 'DARK'] &&
              data.reminderDaysCsv is string && data.reminderDaysCsv.size() <= 40 &&
              (!('homeCountryCode' in data) || isValidCountryCode(data.homeCountryCode)) &&
              (!('dashboardCurrency' in data) || isValidCurrency(data.dashboardCurrency)) &&

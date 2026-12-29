@@ -219,30 +219,23 @@ class MotionAndNavigationWorkflowTest {
         composeRule.onNodeWithTag("cards_screen").assertIsDisplayed()
         composeRule.onNodeWithTag("selected_card_details_${firstCard.id}").assertExists()
 
-        // Verify minimal centered pagination dots & counter without arrow buttons or extra container
+        // Verify clean centered wallet issuer selector pill without duplicate pagination dots/arrows
         val cardBounds = composeRule.onNodeWithTag("credit_card_${firstCard.id}").fetchSemanticsNode().boundsInRoot
-        val barBounds = composeRule.onNodeWithTag("carousel_indicator_row").fetchSemanticsNode().boundsInRoot
-        val dotsBounds = composeRule.onNodeWithTag("carousel_dots_section").fetchSemanticsNode().boundsInRoot
-        val counterBounds = composeRule.onNodeWithTag("carousel_counter_section").fetchSemanticsNode().boundsInRoot
+        val selectorBounds = composeRule.onNodeWithTag("wallet_issuer_selector_pill").fetchSemanticsNode().boundsInRoot
 
         assertTrue(
-            "Pagination row center X (${barBounds.center.x}) should match card center X (${cardBounds.center.x})",
-            kotlin.math.abs(barBounds.center.x - cardBounds.center.x) < 3f
+            "Issuer selector pill center X (${selectorBounds.center.x}) should match card center X (${cardBounds.center.x})",
+            kotlin.math.abs(selectorBounds.center.x - cardBounds.center.x) < 3f
         )
-        assertTrue(
-            "Dots Y (${dotsBounds.center.y}) and counter Y (${counterBounds.center.y}) share vertical axis",
-            kotlin.math.abs(dotsBounds.center.y - counterBounds.center.y) < 3f
-        )
+        assertEquals(0, composeRule.onAllNodesWithTag("carousel_indicator_row").fetchSemanticsNodes().size)
         assertEquals(0, composeRule.onAllNodesWithTag("carousel_prev_button").fetchSemanticsNodes().size)
         assertEquals(0, composeRule.onAllNodesWithTag("carousel_next_button").fetchSemanticsNodes().size)
-        composeRule.onNodeWithText("1 of ${cards.size}").assertIsDisplayed()
 
-        // Switch card via pagination dot & verify detail panel + counter switch cleanly
-        composeRule.onNodeWithTag("carousel_dot_1").performClick()
+        // Switch card via wallet issuer badge & verify detail panel switches cleanly
+        composeRule.onNodeWithTag("wallet_badge_1").performClick()
         composeRule.waitForIdle()
         assertEquals(secondCard.id, state.value.selectedCardId)
         composeRule.onNodeWithTag("selected_card_details_${secondCard.id}").assertExists()
-        composeRule.onNodeWithText("2 of ${cards.size}").assertIsDisplayed()
 
         // Back from Card Details -> Overview via Activity back dispatcher
         composeRule.runOnUiThread {
@@ -319,16 +312,16 @@ class MotionAndNavigationWorkflowTest {
         composeRule.waitForIdle()
         assertEquals(CardWiseDestination.SMART_WALLET, state.value.currentDestination)
 
-        // Toggle Light/Dark via top bar quick button
-        val initialTheme = state.value.portfolio.profile.themeMode
-        composeRule.onNodeWithTag("toggle_theme_light_dark_button").performClick()
-        composeRule.waitForIdle()
-        val toggledTheme = state.value.portfolio.profile.themeMode
-        assertTrue(toggledTheme != initialTheme)
+        // Verify top-bar quick Light/Dark toggle was removed
+        assertEquals(0, composeRule.onAllNodesWithTag("toggle_theme_light_dark_button").fetchSemanticsNodes().size)
 
-        // Switch through Premium Dark, Liquid Glass, and Premium Light via Theme Picker modal
+        // Open Theme Picker modal and verify Wallet Color Picker is available
         composeRule.onNodeWithTag("open_theme_picker_button").performClick()
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("wallet_color_picker_section").assertExists()
+        composeRule.onNodeWithTag("wallet_color_preset_emerald").assertExists()
+
+        // Switch through Premium Dark, Liquid Glass, and Premium Light via Theme Picker modal
         composeRule.onNodeWithTag("theme_option_premium_dark").performClick()
         composeRule.waitForIdle()
         assertEquals("PREMIUM_DARK", state.value.portfolio.profile.themeMode)

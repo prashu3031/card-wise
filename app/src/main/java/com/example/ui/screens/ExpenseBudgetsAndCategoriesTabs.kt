@@ -148,7 +148,7 @@ fun ExpenseCategoriesTab(
             .fillMaxSize()
             .testTag("expense_categories_tab"),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 112.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // Section 1: Clean 2-column Transaction Types summary grid (active first)
         item(key = "transaction_types_section") {

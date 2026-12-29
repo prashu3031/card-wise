@@ -32,10 +32,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -53,24 +50,22 @@ import com.example.domain.HomeDashboardEngine
 import com.example.domain.SpendingPeriodFilter
 import com.example.model.CardWiseDestination
 import com.example.model.DashboardPortfolioFilter
-import com.example.ui.components.CreditCard3DCarousel
 import com.example.ui.components.DemoModeBanner
 import com.example.ui.components.EmptyPortfolioCard
 import com.example.ui.components.SectionHeader
+import com.example.ui.components.WalletPocketCardCarousel
 import com.example.ui.theme.CardWiseMotion
 import com.example.ui.theme.rememberPrefersReducedMotion
 import com.example.viewmodel.CardWiseUiState
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.launch
-import kotlin.math.abs
 
 @Composable
 fun OverviewScreen(
     uiState: CardWiseUiState,
     onNavigate: (CardWiseDestination) -> Unit,
     onSwitchMode: (Boolean) -> Unit,
+    walletColorOverrides: Map<String, Long> = emptyMap(),
     onSelectCard: (String) -> Unit = {},
+    onAddCardClick: () -> Unit = { onNavigate(CardWiseDestination.CARDS) },
     onUpdateDashboardFilter: (DashboardPortfolioFilter) -> Unit = {},
     onRefreshFx: () -> Unit = {},
     listState: LazyListState = rememberLazyListState()
@@ -84,7 +79,6 @@ fun OverviewScreen(
     val fxRate = profile.usdToInrRate
     val allCards = portfolio.cards
     val dashFilter = uiState.dashboardFilter
-    val scope = rememberCoroutineScope()
 
     val lifecycleOwner = LocalLifecycleOwner.current
     var layoutState by remember { mutableStateOf(HomeLayoutPreferencesStore.load(context)) }
@@ -115,49 +109,11 @@ fun OverviewScreen(
     var spendingPeriod by remember { mutableStateOf(SpendingPeriodFilter.MONTH) }
     var recentFilter by remember { mutableStateOf(HomeActivityFilter.ALL) }
     var bestCardCategory by remember { mutableStateOf("RESTAURANTS_DINING") }
-    var activeHomeCardId by remember(cards) {
-        mutableStateOf(cards.firstOrNull()?.id)
-    }
-
-    val homeCarouselState = rememberLazyListState()
-    var programmaticHomeTarget by remember { mutableStateOf<String?>(null) }
-    val currentCards by rememberUpdatedState(cards)
-    val currentActiveCardId by rememberUpdatedState(activeHomeCardId)
-
-    suspend fun scrollHomeCard(idx: Int, cardId: String) {
-        if (idx !in currentCards.indices) return
-        programmaticHomeTarget = cardId
-        try {
-            homeCarouselState.animateScrollToItem(idx)
-        } finally {
-            if (programmaticHomeTarget == cardId) {
-                programmaticHomeTarget = null
-            }
-        }
-    }
-
-    LaunchedEffect(homeCarouselState) {
-        snapshotFlow {
-            val layoutInfo = homeCarouselState.layoutInfo
-            val cardsList = currentCards
-            if (cardsList.isEmpty()) null else {
-                val viewportCenter = (layoutInfo.viewportStartOffset + layoutInfo.viewportEndOffset) / 2
-                val closest = layoutInfo.visibleItemsInfo
-                    .filter { it.index in cardsList.indices }
-                    .minByOrNull { abs((it.offset + it.size / 2) - viewportCenter) }
-                Triple(homeCarouselState.isScrollInProgress, closest?.index, cardsList)
-            }
-        }
-            .distinctUntilChanged()
-            .filter { info -> info != null && !info.first && programmaticHomeTarget == null }
-            .collect { info ->
-                val idx = info?.second ?: return@collect
-                val cardsList = info.third
-                val targetCard = cardsList.getOrNull(idx) ?: return@collect
-                if (targetCard.id != currentActiveCardId) {
-                    activeHomeCardId = targetCard.id
-                }
-            }
+    var activeHomeCardId by remember(cards, uiState.selectedCardId) {
+        mutableStateOf(
+            cards.firstOrNull { it.id == uiState.selectedCardId }?.id
+                ?: cards.firstOrNull()?.id
+        )
     }
 
     val bestCardCategories = remember {
@@ -316,7 +272,7 @@ fun OverviewScreen(
                         title = "Welcome to CardWise Global",
                         message = "Add credit cards from any country and currency, or upload a PDF/CSV statement to track balances, FX fees, due dates, and rewards worldwide.",
                         actionText = "Add Credit Card",
-                        onAction = { onNavigate(CardWiseDestination.CARDS) }
+                        onAction = onAddCardClick
                     )
                 }
             }
@@ -386,28 +342,22 @@ fun OverviewScreen(
                                 },
                                 modifier = Modifier.padding(horizontal = 16.dp)
                             )
-                            CreditCard3DCarousel(
+                            WalletPocketCardCarousel(
                                 cards = cards,
                                 activeCardId = activeHomeCardId,
-                                carouselState = homeCarouselState,
+                                walletColorOverrides = walletColorOverrides,
                                 hideBalances = hideBalances,
                                 carouselTag = "home_card_carousel",
-                                onCardClick = { idx, card ->
-                                    if (activeHomeCardId == card.id) {
-                                        onSelectCard(card.id)
-                                        onNavigate(CardWiseDestination.CARDS)
-                                    } else {
-                                        activeHomeCardId = card.id
-                                        scope.launch { scrollHomeCard(idx, card.id) }
-                                    }
+                                onSelectCard = { cardId ->
+                                    activeHomeCardId = cardId
+                                    onSelectCard(cardId)
                                 },
-                                onSelectIndex = { targetIdx ->
-                                    if (targetIdx in cards.indices) {
-                                        val target = cards[targetIdx]
-                                        activeHomeCardId = target.id
-                                        scope.launch { scrollHomeCard(targetIdx, target.id) }
-                                    }
-                                }
+                                onCardClick = { _, card ->
+                                    activeHomeCardId = card.id
+                                    onSelectCard(card.id)
+                                    onNavigate(CardWiseDestination.CARDS)
+                                },
+                                onAddCardClick = onAddCardClick
                             )
                         }
                     }

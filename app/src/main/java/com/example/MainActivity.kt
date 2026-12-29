@@ -45,6 +45,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -158,6 +159,7 @@ import com.example.data.ThemePreferences
 import com.example.domain.CardArtworkCropConfig
 import com.example.domain.CardArtworkMode
 import com.example.domain.RewardCurrency
+import com.example.domain.WalletColorPreferences
 import com.example.firebase.configureAppCheck
 import com.example.localization.LocalCardWiseStrings
 import com.example.localization.stringsForLanguage
@@ -179,6 +181,7 @@ import com.example.security.CardWiseSecurityManager
 import com.example.notifications.DESTINATION_BILLS
 import com.example.notifications.EXTRA_OPEN_DESTINATION
 import com.example.notifications.PaymentReminderScheduler
+import com.example.ui.screens.AddEditCardDialog
 import com.example.ui.screens.AiAssistantScreen
 import com.example.ui.screens.AnnualFeeOptimizerScreen
 import com.example.ui.screens.AuthScreen
@@ -208,6 +211,7 @@ import com.example.ui.components.QuickAddExpenseSheet
 import com.example.ui.components.QuickAddPaymentSheet
 import com.example.ui.components.ScanReceiptChooserSheet
 import com.example.ui.components.ThemeOptionCard
+import com.example.ui.components.WalletColorPickerSection
 import com.example.ui.screens.WelcomeBonusTrackerScreen
 import com.example.ui.theme.AnimatedModalBody
 import com.example.ui.theme.CardWiseBackdrop
@@ -520,6 +524,7 @@ private fun AuthenticatedCardWiseApp(
             onAddSubscription = viewModel::addSubscription,
             onToggleSubscription = viewModel::toggleSubscription,
             onSendAiQuestion = viewModel::sendAiQuestion,
+            onStopAiResponse = viewModel::stopAiResponse,
             onClearAiChat = viewModel::clearAiChat,
             onInviteFamilyMember = viewModel::inviteFamilyMember,
             onUpdateFamilyRole = viewModel::updateFamilyRole,
@@ -611,6 +616,7 @@ data class CardWiseShellActions(
     val onAddSubscription: (SubscriptionItem) -> Unit = {},
     val onToggleSubscription: (String, Boolean) -> Unit = { _, _ -> },
     val onSendAiQuestion: (String) -> Unit = {},
+    val onStopAiResponse: () -> Unit = {},
     val onClearAiChat: () -> Unit = {},
     val onInviteFamilyMember: (FamilyMember) -> Unit = {},
     val onUpdateFamilyRole: (String, String, String) -> Unit = { _, _, _ -> },
@@ -656,6 +662,9 @@ internal fun CardWiseAppShell(
     }
 
     var showThemeDialog by remember { mutableStateOf(false) }
+    var showHomeAddCardDialog by remember { mutableStateOf(false) }
+    var cardsResetSignal by remember { mutableStateOf(0) }
+    var walletColors by remember { mutableStateOf(WalletColorPreferences.getAllCardColors(context)) }
     var showQuickAddSheet by remember { mutableStateOf(false) }
     var activeQuickFlow by remember { mutableStateOf<QuickAddAction?>(null) }
     var pendingReceiptDraft by remember { mutableStateOf<ExtractedReceiptDraft?>(null) }
@@ -825,8 +834,12 @@ internal fun CardWiseAppShell(
         stringsForLanguage(uiState.portfolio.profile.preferredLanguage)
     }
 
-    CompositionLocalProvider(LocalCardWiseStrings provides localizedStrings) {
-    CardWiseTheme(themeMode = uiState.portfolio.profile.themeMode) {
+    CompositionLocalProvider(
+        LocalCardWiseStrings provides localizedStrings
+    ) {
+    CardWiseTheme(
+        themeMode = uiState.portfolio.profile.themeMode
+    ) {
         val style = LocalCardWiseVisualStyle.current
         val reducedMotion = rememberPrefersReducedMotion()
         val l10n = LocalCardWiseStrings.current
@@ -1084,27 +1097,72 @@ internal fun CardWiseAppShell(
                                 actions = {
                                     val orbTint = if (style.isDark) Color(0xFF222A35).copy(alpha = 0.72f) else Color.White.copy(alpha = 0.66f)
                                     val orbIconInk = if (style.isDark) Color(0xFFF3F5F8) else MaterialTheme.colorScheme.onSurfaceVariant
+                                    if (uiState.currentDestination == CardWiseDestination.CARDS) {
+                                        IconButton(
+                                            onClick = { quickStatementPicker.launch(arrayOf("*/*")) },
+                                            enabled = !uiState.isExtractingStatement,
+                                            modifier = Modifier
+                                                .minimumInteractiveComponentSize()
+                                                .testTag("upload_statement_button")
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(36.dp)
+                                                    .livelyInnerGlassSurface(
+                                                        shape = CircleShape,
+                                                        tintColor = orbTint,
+                                                        accentColor = MaterialTheme.colorScheme.primary,
+                                                        tier = GlassMaterialTier.CLEAR_GLASS
+                                                    ),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                if (uiState.isExtractingStatement) {
+                                                    androidx.compose.material3.CircularProgressIndicator(
+                                                        modifier = Modifier.size(16.dp),
+                                                        strokeWidth = 2.dp,
+                                                        color = MaterialTheme.colorScheme.primary
+                                                    )
+                                                } else {
+                                                    Icon(
+                                                        imageVector = Icons.Default.UploadFile,
+                                                        contentDescription = "Import statement (PDF or CSV)",
+                                                        tint = orbIconInk,
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                    val isOnAiScreen = uiState.currentDestination == CardWiseDestination.AI_ASSISTANT
                                     IconButton(
-                                        onClick = { actions.onToggleLightDarkTheme(style.isDark) },
+                                        onClick = { actions.onNavigate(CardWiseDestination.AI_ASSISTANT) },
                                         modifier = Modifier
                                             .minimumInteractiveComponentSize()
-                                            .testTag("toggle_theme_light_dark_button")
+                                            .testTag("open_ai_assistant_button")
                                     ) {
                                         Box(
                                             modifier = Modifier
                                                 .size(36.dp)
                                                 .livelyInnerGlassSurface(
                                                     shape = CircleShape,
-                                                    tintColor = orbTint,
+                                                    tintColor = if (isOnAiScreen) {
+                                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f)
+                                                    } else {
+                                                        orbTint
+                                                    },
                                                     accentColor = MaterialTheme.colorScheme.primary,
                                                     tier = GlassMaterialTier.CLEAR_GLASS
                                                 ),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Icon(
-                                                imageVector = if (style.isDark) Icons.Default.LightMode else Icons.Default.DarkMode,
-                                                contentDescription = if (style.isDark) "Switch to Premium Light theme" else "Switch to Premium Dark theme",
-                                                tint = MaterialTheme.colorScheme.primary,
+                                                imageVector = Icons.Default.AutoAwesome,
+                                                contentDescription = "Open AI Financial Assistant",
+                                                tint = if (isOnAiScreen) {
+                                                    MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.9f)
+                                                },
                                                 modifier = Modifier.size(18.dp)
                                             )
                                         }
@@ -1186,7 +1244,8 @@ internal fun CardWiseAppShell(
                             )
                         },
                         bottomBar = {
-                            if (!useNavigationRail) {
+                            val isImeOpen = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
+                            if (!useNavigationRail && !(isImeOpen && uiState.currentDestination == CardWiseDestination.AI_ASSISTANT)) {
                                 FloatingPillBottomDock(
                                     currentDestination = uiState.currentDestination,
                                     onSelectDestination = actions.onNavigate,
@@ -1270,8 +1329,15 @@ internal fun CardWiseAppShell(
                                         when (targetDest) {
                                             CardWiseDestination.OVERVIEW -> OverviewScreen(
                                                 uiState = uiState,
-                                                onNavigate = actions.onNavigate,
+                                                onNavigate = { dest ->
+                                                    if (dest == CardWiseDestination.CARDS) {
+                                                        cardsResetSignal++
+                                                    }
+                                                    actions.onNavigate(dest)
+                                                },
+                                                walletColorOverrides = walletColors,
                                                 onSelectCard = actions.onSelectCard,
+                                                onAddCardClick = { showHomeAddCardDialog = true },
                                                 onSwitchMode = actions.onSwitchMode,
                                                 onUpdateDashboardFilter = actions.onUpdateDashboardFilter,
                                                 onRefreshFx = actions.onRefreshFx,
@@ -1286,6 +1352,8 @@ internal fun CardWiseAppShell(
                                             CardWiseDestination.CARDS -> CardsScreen(
                                                 uiState = uiState,
                                                 selectedCardId = uiState.selectedCardId,
+                                                walletColorOverrides = walletColors,
+                                                resetToOverviewSignal = cardsResetSignal,
                                                 onSelectCard = actions.onSelectCard,
                                                 onSaveCard = actions.onSaveCard,
                                                 onDeleteCard = actions.onDeleteCard,
@@ -1416,7 +1484,8 @@ internal fun CardWiseAppShell(
                                                 uiState = uiState,
                                                 onSendQuestion = actions.onSendAiQuestion,
                                                 onClearChat = actions.onClearAiChat,
-                                                onSwitchMode = actions.onSwitchMode
+                                                onSwitchMode = actions.onSwitchMode,
+                                                onStopResponse = actions.onStopAiResponse
                                             )
 
                                             CardWiseDestination.FAMILY -> FamilyManagementScreen(
@@ -1516,6 +1585,27 @@ internal fun CardWiseAppShell(
                                 }
                             )
                         }
+                        if (uiState.portfolio.cards.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            WalletColorPickerSection(
+                                cards = uiState.portfolio.cards,
+                                initialCardId = uiState.selectedCardId,
+                                walletColors = walletColors,
+                                onSelectColorForCard = { cardId, argb ->
+                                    WalletColorPreferences.saveCardColor(context, cardId, argb)
+                                    walletColors = walletColors + (cardId to argb)
+                                },
+                                onApplyColorToAll = { argb ->
+                                    val ids = uiState.portfolio.cards.map { it.id }
+                                    WalletColorPreferences.saveAllCardsColor(context, ids, argb)
+                                    walletColors = ids.associateWith { argb }
+                                },
+                                onResetCardColor = { cardId ->
+                                    WalletColorPreferences.resetCardColor(context, cardId)
+                                    walletColors = walletColors - cardId
+                                }
+                            )
+                        }
                     }
                     }
                 },
@@ -1523,6 +1613,24 @@ internal fun CardWiseAppShell(
                     TextButton(onClick = { showThemeDialog = false }) {
                         Text(l10n.done)
                     }
+                }
+            )
+        }
+
+        if (showHomeAddCardDialog) {
+            AddEditCardDialog(
+                initial = null,
+                defaultHolder = uiState.portfolio.profile.displayName,
+                defaultCountryCode = uiState.portfolio.profile.homeCountryCode,
+                defaultCurrency = uiState.portfolio.profile.effectiveDisplayCurrency,
+                onLookupMetadata = actions.onLookupCardMetadata,
+                onDismiss = { showHomeAddCardDialog = false },
+                onSave = { card, isEdit ->
+                    actions.onSaveCard(card, isEdit)
+                    if (card.id.isNotBlank()) {
+                        actions.onSelectCard(card.id)
+                    }
+                    showHomeAddCardDialog = false
                 }
             )
         }
@@ -1605,13 +1713,13 @@ private fun FloatingPillBottomDock(
     val style = LocalCardWiseVisualStyle.current
     val reducedMotion = rememberPrefersReducedMotion()
     val l10n = LocalCardWiseStrings.current
-    val dockShape = RoundedCornerShape(34.dp)
+    val dockShape = RoundedCornerShape(28.dp)
 
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center
     ) {
         val compactDock = maxWidth < 360.dp
@@ -1658,8 +1766,8 @@ private fun FloatingPillBottomDock(
                         Modifier
                     }
                 )
-                .padding(horizontal = if (compactDock) 6.dp else 10.dp, vertical = 7.dp),
-            horizontalArrangement = Arrangement.spacedBy(if (compactDock) 2.dp else 6.dp),
+                .padding(horizontal = if (compactDock) 6.dp else 8.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (compactDock) 2.dp else 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             DockNavItem(
@@ -1698,7 +1806,7 @@ private fun FloatingPillBottomDock(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(42.dp)
+                        .size(38.dp)
                         .shadow(
                             elevation = if (style.isAppleLiquidGlass) 11.dp else 8.dp,
                             shape = CircleShape,
@@ -1861,17 +1969,17 @@ private fun DockNavItem(
                 indication = LocalIndication.current,
                 onClick = onClick
             )
-            .padding(vertical = 6.dp, horizontal = 6.dp)
+            .padding(vertical = 4.dp, horizontal = 4.dp)
             .testTag(tag),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)
+        verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically)
     ) {
         Icon(
             imageVector = icon,
             contentDescription = label,
             tint = animatedInk,
             modifier = Modifier
-                .size(20.dp)
+                .size(19.dp)
                 .graphicsLayer {
                     scaleX = iconScale
                     scaleY = iconScale
@@ -1880,8 +1988,8 @@ private fun DockNavItem(
         Text(
             text = label,
             fontFamily = DisplayFontFamily,
-            fontSize = 11.5.sp,
-            lineHeight = 14.sp,
+            fontSize = 10.5.sp,
+            lineHeight = 12.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             color = animatedInk,
             maxLines = 1,

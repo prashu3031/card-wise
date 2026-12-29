@@ -747,7 +747,7 @@ fun SpendingAnalyticsScreen(
     LazyColumn(
         modifier = Modifier.fillMaxSize().testTag("spending_analytics_screen"),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 112.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
             DemoModeBanner(
@@ -1187,8 +1187,8 @@ fun CreditHealthScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().testTag("credit_health_screen"),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 112.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 112.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
             DemoModeBanner(
